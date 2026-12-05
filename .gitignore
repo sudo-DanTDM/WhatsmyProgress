@@ -1,5 +1,11 @@
 node_modules/
 dist/
+client/dist/
 .env
 .env.*
+server/.env
+client/.env
 !.env.example
+!server/.env.example
+!client/.env.example
+*.log
