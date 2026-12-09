@@ -344,7 +344,6 @@ function seedBaseline() {
   });
   mockTokens.set('tok-teacher', { uid: 'uid-teacher', email: 'teacher6a@greenvalley.edu' });
   mockTokens.set('tok-parent', { uid: 'uid-parent', email: 'parent@example.com' });
-  mockTokens.set('tok-new-parent', { uid: 'uid-new-parent', email: 'newparent@example.com' });
 }
 
 describe('Unified School Portal Backend API', () => {
@@ -368,19 +367,13 @@ describe('Unified School Portal Backend API', () => {
     expect(res.body.error.code).toBe('SCHOOL_SUSPENDED');
   });
 
-  it('registers a new parent via POST /api/v1/auth/register-parent', async () => {
+  it('does not expose parent self-registration', async () => {
     const res = await request(app)
       .post('/api/v1/auth/register-parent')
-      .set('Authorization', 'Bearer tok-new-parent')
       .send({ name: 'New Parent', schoolId: 'sch-1' });
 
-    expect(res.status).toBe(201);
-    expect(res.body.user).toMatchObject({
-      uid: 'uid-new-parent',
-      role: 'PARENT',
-      schoolId: 'sch-1',
-      schoolName: 'Green Valley High',
-    });
+    expect(res.status).toBe(404);
+    expect(res.body.error.code).toBe('NOT_FOUND');
   });
 
   it('completes full enrolment lifecycle: submit -> flag correction -> reject unflagged edit -> resubmit -> approve -> transfer -> teacher attendance -> external roster', async () => {

@@ -3,6 +3,7 @@ import { ProtectedRoute } from './components/ProtectedRoute';
 import { AuthProvider } from './context/AuthContext';
 import { ToastProvider } from './context/ToastContext';
 import { ExternalAppPage } from './pages/ExternalAppPage';
+import { LandingPage } from './pages/LandingPage';
 import { LoginPage } from './pages/LoginPage';
 import { ParentPortal } from './pages/ParentPortal';
 import { SchoolMgmtPortal } from './pages/SchoolMgmtPortal';
@@ -15,7 +16,7 @@ export function App() {
       <AuthProvider>
         <BrowserRouter>
           <Routes>
-            <Route path="/" element={<LoginPage />} />
+            <Route path="/" element={<LandingPage />} />
             <Route path="/login" element={<LoginPage />} />
             <Route path="/external-attendance" element={<ExternalAppPage />} />
 

@@ -26,6 +26,8 @@ export function UltraAdminPanel() {
   const [loadingSchools, setLoadingSchools] = useState(true);
   const [updatingStatusId, setUpdatingStatusId] = useState<string | null>(null);
 
+  const [showRegistration, setShowRegistration] = useState(false);
+
   // New school tenant form
   const [name, setName] = useState('');
   const [code, setCode] = useState('');
@@ -161,8 +163,12 @@ export function UltraAdminPanel() {
 
         <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
           {/* Register New School Tenant Form */}
-          <section className="lg:col-span-4">
-            <div className="panel p-6">
+          <section className="lg:col-span-4 lg:order-2">
+            <button type="button" className="button button-secondary mb-3 lg:hidden" aria-controls="tenant-registration"
+              aria-expanded={showRegistration} onClick={() => setShowRegistration(!showRegistration)}>
+              <Plus size={16} />{showRegistration ? 'Hide registration' : 'Register a school'}
+            </button>
+            <div id="tenant-registration" className={`panel p-6 ${showRegistration ? '' : 'hidden lg:block'}`}>
               <div className="flex items-center gap-3.5 border-b border-slate-100 pb-4">
                 <IconTile
                   size="sm"

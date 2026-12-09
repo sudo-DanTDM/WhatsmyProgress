@@ -1,6 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import {
-  createUserWithEmailAndPassword,
   onAuthStateChanged,
   signInWithEmailAndPassword,
   signOut,
@@ -29,12 +28,6 @@ interface AuthContextValue {
   loading: boolean;
   authError: string | null;
   login: (email: string, password: string) => Promise<UserProfile>;
-  registerParent: (params: {
-    name: string;
-    email: string;
-    password: string;
-    schoolId: string;
-  }) => Promise<UserProfile>;
   logout: () => Promise<void>;
   refreshProfile: () => Promise<UserProfile | null>;
 }
@@ -104,46 +97,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  const registerParent = useCallback(
-    async ({
-      name,
-      email,
-      password,
-      schoolId,
-    }: {
-      name: string;
-      email: string;
-      password: string;
-      schoolId: string;
-    }): Promise<UserProfile> => {
-      setAuthError(null);
-      suppressAutoSyncRef.current = true;
-      try {
-        await createUserWithEmailAndPassword(auth, email.trim(), password);
-        const { user: profile } = await authApi.registerParent({
-          name: name.trim(),
-          schoolId,
-        });
-        setFirebaseUser(auth.currentUser);
-        setUser(profile);
-        setLoading(false);
-        return profile;
-      } catch (err) {
-        // Roll back newly created Firebase Auth user if backend registration fails
-        if (auth.currentUser) {
-          await signOut(auth).catch(() => undefined);
-        }
-        setUser(null);
-        const message = getErrorMessage(err, 'Parent registration failed.');
-        setAuthError(message);
-        throw err;
-      } finally {
-        suppressAutoSyncRef.current = false;
-      }
-    },
-    []
-  );
-
   const logout = useCallback(async () => {
     await signOut(auth);
     setFirebaseUser(null);
@@ -167,7 +120,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         loading,
         authError,
         login,
-        registerParent,
         logout,
         refreshProfile,
       }}

@@ -247,7 +247,7 @@ export function TeacherPortal() {
             </p>
           </div>
         ) : (
-          <section className="panel overflow-hidden">
+          <section className="panel register-panel">
             {/* Register Toolbar & Live Summary */}
             <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 px-6 py-5">
               <div>
@@ -262,7 +262,7 @@ export function TeacherPortal() {
               </div>
 
               {registerReady && <div className="flex flex-wrap items-center gap-2.5">
-                <span className="rounded-full border border-accent/30 bg-accent-soft px-3 py-1 font-sans text-xs font-semibold text-accent">
+                <span className="rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 font-sans text-xs font-semibold text-emerald-800">
                   Present: {presentCount}
                 </span>
                 <span className="rounded-full border border-red-200 bg-red-50 px-3 py-1 font-sans text-xs font-semibold text-red-700">
@@ -303,7 +303,7 @@ export function TeacherPortal() {
             ) : (
               <>
                 <div className="overflow-x-auto">
-                  <table className="min-w-full divide-y divide-slate-100 text-left text-sm">
+                  <table className="attendance-table min-w-full divide-y divide-slate-100 text-left text-sm">
                     <thead
                       className="font-sans text-xs font-semibold uppercase tracking-wider table-head"
                     >
@@ -367,7 +367,7 @@ export function TeacherPortal() {
                   </table>
                 </div>
 
-                <div className="flex items-center justify-end border-t border-slate-100 bg-canvas/70 px-6 py-4">
+                <div className="register-save">
                   <button
                     type="button"
                     disabled={saving}

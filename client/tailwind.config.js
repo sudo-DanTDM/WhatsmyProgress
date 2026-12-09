@@ -4,16 +4,20 @@ export default {
   theme: {
     extend: {
       fontFamily: {
-        display: ['Manrope', 'system-ui', 'sans-serif'],
+        display: ['Space Grotesk', 'system-ui', 'sans-serif'],
         sans: ['DM Sans', 'system-ui', 'sans-serif'],
       },
       colors: {
-        ink: '#182721',
-        muted: '#52645c',
-        canvas: '#f5f7f4',
-        line: '#dce5de',
-        accent: '#1b563f',
-        'accent-soft': '#e8f1ea',
+        ink: 'rgb(var(--ink-rgb) / <alpha-value>)',
+        muted: 'rgb(var(--muted-rgb) / <alpha-value>)',
+        canvas: 'rgb(var(--canvas-rgb) / <alpha-value>)',
+        surface: 'rgb(var(--surface-rgb) / <alpha-value>)',
+        line: 'rgb(var(--line-rgb) / <alpha-value>)',
+        accent: 'rgb(var(--accent-rgb) / <alpha-value>)',
+        'accent-hover': 'rgb(var(--accent-hover-rgb) / <alpha-value>)',
+        'accent-soft': 'rgb(var(--accent-soft-rgb) / <alpha-value>)',
+        outline: 'rgb(var(--outline-rgb) / <alpha-value>)',
+        lime: 'rgb(var(--lime-rgb) / <alpha-value>)',
       },
     },
   },

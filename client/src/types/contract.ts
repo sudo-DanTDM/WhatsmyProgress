@@ -97,12 +97,6 @@ export interface AttendanceSheet {
   updatedAt: string;
 }
 
-export interface PublicSchoolSummary {
-  id: string;
-  name: string;
-  code: string;
-}
-
 export interface ExternalRosterStudent {
   studentId: string;
   admissionNumber: string;

@@ -556,15 +556,16 @@ export function ParentPortal() {
                   >
                     <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
                       <div>
+                        <h3 className="mb-2 font-sans text-xl font-bold text-ink">
+                          {app.studentData.studentFirstName} {app.studentData.studentLastName}
+                        </h3>
                         <div className="flex flex-wrap items-center gap-2.5">
                           <span className="rounded bg-accent-soft/80 px-2.5 py-0.5 font-mono text-xs font-semibold text-ink">
                             {app.referenceCode}
                           </span>
                           <StatusBadge status={app.status} />
                         </div>
-                        <h3 className="mt-2.5 font-sans text-lg font-semibold text-ink">
-                          {app.studentData.studentFirstName} {app.studentData.studentLastName}
-                        </h3>
+
                         <p className="mt-0.5 text-xs text-muted">
                           Applying for <strong>{app.studentData.gradeApplyingFor}</strong>{' '}
                           &bull; DOB: {app.studentData.dob} &bull; Guardian:{' '}
@@ -608,7 +609,7 @@ export function ParentPortal() {
                         <div className="mt-2.5 flex flex-wrap gap-1.5">
                           {app.flaggedFields.map((field) => (
                             <span
-                              key={field}
+                              key={EDITABLE_FIELD_ORDER.find(({ key }) => key === field)?.label ?? field}
                               className="rounded-full border border-amber-200 bg-white px-2.5 py-0.5 font-mono text-[11px] font-semibold text-amber-800"
                             >
                               {field}
@@ -769,7 +770,7 @@ export function ParentPortal() {
               )}
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                {EDITABLE_FIELD_ORDER.map(({ key, label, type }) => {
+                {[...EDITABLE_FIELD_ORDER].sort((a, b) => Number(editingApp.flaggedFields.includes(b.key)) - Number(editingApp.flaggedFields.includes(a.key))).map(({ key, label, type }) => {
                   const isEditable = editingApp.flaggedFields.includes(key);
                   const value = correctionData[key] ?? '';
 

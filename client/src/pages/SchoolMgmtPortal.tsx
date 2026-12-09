@@ -360,12 +360,17 @@ export function SchoolMgmtPortal() {
 
   return (
     <PortalShell>
-      <main className="workspace-main">
+      <main className="workspace-main school-workspace">
         <header className="workspace-heading">
           <h1>{user?.schoolName || 'School management'}</h1>
           <p>Review admissions, manage classes and staff, and connect external attendance apps.</p>
         </header>
 
+        <label className="school-section-picker field-label">School management section
+          <select className="field mt-2" value={activeTab} onChange={(event) => setActiveTab(event.target.value as PortalTab)}>
+            {tabs.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
+          </select>
+        </label>
         <nav className="workspace-tabs" aria-label="School management">
           {tabs.map(({ id, label, Icon }) => (
             <button key={id} type="button" onClick={() => setActiveTab(id)} aria-pressed={activeTab === id}>
@@ -384,6 +389,7 @@ export function SchoolMgmtPortal() {
                   <button
                     key={filter.label}
                     type="button"
+                    aria-pressed={statusFilter === filter.value}
                     onClick={() => setStatusFilter(filter.value)}
                     className={`rounded-full px-3.5 py-1.5 font-sans text-xs font-medium transition-colors ${
                       statusFilter === filter.value

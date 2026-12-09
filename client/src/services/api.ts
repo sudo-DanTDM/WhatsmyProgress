@@ -5,7 +5,6 @@ import type {
   AttendanceStatus,
   EnrolmentApplication,
   ExternalRosterResponse,
-  PublicSchoolSummary,
   SchoolClass,
   SchoolTenant,
   StudentApplicationData,
@@ -105,18 +104,9 @@ export function getErrorMessage(err: unknown, fallback = 'An unexpected error oc
 }
 
 // -----------------------------------------------------------------------------
-// 1. Public & Auth
+// 1. Auth
 // -----------------------------------------------------------------------------
-export const publicApi = {
-  getSchools: () => request<{ schools: PublicSchoolSummary[] }>('/api/v1/public/schools'),
-};
-
 export const authApi = {
-  registerParent: (body: { name: string; schoolId: string }) =>
-    request<{ user: UserProfile }>('/api/v1/auth/register-parent', {
-      method: 'POST',
-      body: JSON.stringify(body),
-    }),
   getMe: () => request<{ user: UserProfile }>('/api/v1/auth/me'),
 };
 
