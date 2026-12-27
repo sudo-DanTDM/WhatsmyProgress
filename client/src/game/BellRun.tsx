@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type PointerEvent, type RefOb
 import { Dices, Pause, Play, Trophy, Volume2, VolumeX, X } from 'lucide-react';
 import { Dialog } from '../components/Dialog';
 import { useMotion } from '../components/MotionToggle';
-import { gameApi, type GameScore } from '../services/api';
+import { ApiError, gameApi, type GameScore } from '../services/api';
 import { createRun, type Hud, type Move, type Run } from './engine';
 import { CLOSE_POINTS, randomName, scoreOf, STAR_POINTS, START_SPEED, TOP_SPEED, type Tally } from './rules';
 import { createSound } from './sound';
@@ -43,6 +43,8 @@ export default function BellRun({ onClose }: { onClose: () => void }) {
   const [sound] = useState(createSound);
   const [player] = useState(() => remembered(KEYS.id, newId));
   const [name, setName] = useState(() => remembered(KEYS.name, randomName));
+  const [draft, setDraft] = useState(name);
+  const [nameNote, setNameNote] = useState<{ text: string; bad: boolean } | null>(null);
   const [phase, setPhaseState] = useState<Phase>('menu');
   const phaseRef = useRef<Phase>('menu');
   const setPhase = useCallback((next: Phase) => { phaseRef.current = next; setPhaseState(next); }, []);
@@ -155,10 +157,22 @@ export default function BellRun({ onClose }: { onClose: () => void }) {
   };
   const onUp = () => { if (touch.current && !touch.current.done && phaseRef.current === 'playing') engine.current?.move('jump'); touch.current = null; };
 
-  function rename() {
-    const next = randomName();
-    setName(next);
-    write(KEYS.name, next);
+  // `name` is the last accepted name; `draft` is what is in the box.
+  async function saveName(typed: string) {
+    const wanted = typed.replace(/\s+/g, ' ').trim();
+    if (wanted === name) { setDraft(name); setNameNote(null); return; }
+    const accept = (accepted: string) => { setName(accepted); setDraft(accepted); write(KEYS.name, accepted); };
+    try {
+      const { name: accepted, top } = await gameApi.setName(player, wanted);
+      accept(accepted);
+      setBoard(top);
+      setNameNote({ text: 'Name saved.', bad: false });
+    } catch (err) {
+      // Offline or on an older server, keep a sensible name here; the server still checks it with the score.
+      const refused = err instanceof ApiError && err.code === 'NAME_NOT_ALLOWED';
+      if (!refused && wanted.length >= 2) { accept(wanted); setNameNote(null); return; }
+      setNameNote({ text: refused ? err.message : 'Use between 2 and 18 characters.', bad: true });
+    }
   }
 
   const idle = phase === 'menu' || phase === 'over';
@@ -223,9 +237,14 @@ export default function BellRun({ onClose }: { onClose: () => void }) {
               )}
               <div className="run-actions">
                 {supported && <button type="button" className="run-go" onClick={start}>{phase === 'menu' ? 'Run' : 'Run again'}</button>}
-                <div className="run-name"><span>Running as</span><strong>{name}</strong></div>
-                <button type="button" className="run-dice" onClick={rename} aria-label="Pick another name" title="Pick another name"><Dices size={20} aria-hidden="true" /></button>
+                <form className="run-name" onSubmit={(event) => { event.preventDefault(); (document.activeElement as HTMLElement | null)?.blur(); }}>
+                  <label htmlFor="run-name">Your name</label>
+                  <input id="run-name" maxLength={18} autoComplete="off" spellCheck={false} enterKeyHint="done" value={draft} aria-describedby="run-name-note" aria-invalid={nameNote?.bad}
+                    onChange={(event) => { setDraft(event.target.value); setNameNote(null); }} onBlur={() => void saveName(draft)} />
+                  <button type="button" className="run-dice" onClick={() => void saveName(randomName())} aria-label="Pick a random name" title="Pick a random name"><Dices size={20} aria-hidden="true" /></button>
+                </form>
               </div>
+              <p id="run-name-note" className={`run-note ${nameNote?.bad ? 'is-bad' : ''}`} role="status">{nameNote?.text ?? 'Everyone can see this name, so don’t use your full real name.'}</p>
               {phase === 'menu' && supported && (
                 <ul className="run-keys">
                   <li><kbd>←</kbd><kbd>→</kbd> Change lane</li><li><kbd>↑</kbd> Jump</li><li><kbd>↓</kbd> Slide</li>

@@ -297,6 +297,9 @@ export const gameApi = {
   getScores: (playerId: string) =>
     request<{ top: GameScore[] }>('/api/v1/public/game/scores', { headers: { 'X-Player-Id': playerId } }),
 
+  setName: (playerId: string, name: string) =>
+    request<{ name: string; top: GameScore[] }>('/api/v1/public/game/name', { method: 'POST', body: JSON.stringify({ playerId, name }) }),
+
   startRun: (playerId: string) =>
     request<{ run: string }>('/api/v1/public/game/runs', { method: 'POST', body: JSON.stringify({ playerId }) }),
 

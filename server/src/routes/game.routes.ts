@@ -4,10 +4,11 @@ import { z } from 'zod';
 import { db } from '../config/firebase';
 import { AppError, asyncHandler } from '../middleware/errorHandler';
 import { limit } from '../middleware/rateLimit';
+import { checkPlayerName } from '../services/playerName.service';
 
 /**
  * Shared leaderboard for the hidden game. It is open to visitors who are not signed in, so:
- * - no personal data is stored. Names are picked from fixed lists, never typed.
+ * - names are chosen by players and screened by playerName.service. Nothing else about them is stored.
  * - each player has one record, holding their best run.
  * - the server works out the score and rejects runs that could not have been played in the time taken.
  */
@@ -17,9 +18,7 @@ const TOP_COUNT = 10;
 const CACHE_MS = 10_000;
 const MAX_RUN_MS = 2 * 60 * 60 * 1000;
 
-// Keep these in step with client/src/game/rules.ts.
-export const FIRST = ['Swift', 'Cosmic', 'Turbo', 'Neon', 'Silent', 'Lucky', 'Electric', 'Golden', 'Midnight', 'Rapid', 'Solar', 'Stellar', 'Brave', 'Clever', 'Frosty', 'Atomic'];
-export const SECOND = ['Falcon', 'Comet', 'Tiger', 'Panda', 'Rocket', 'Dolphin', 'Phoenix', 'Otter', 'Lynx', 'Raven', 'Koala', 'Cheetah', 'Dragon', 'Fox', 'Orca', 'Gecko'];
+// Keep the points in step with client/src/game/rules.ts.
 const MAX_SPEED = 32;
 const STAR_POINTS = 25;
 const CLOSE_POINTS = 15;
@@ -39,10 +38,12 @@ const sign = (body: string) => crypto.createHmac('sha256', signingKey).update(bo
 const recordId = (playerId: string) => crypto.createHash('sha256').update(playerId).digest('hex').slice(0, 32);
 
 const playerId = z.string().uuid();
-const nameSchema = z.string().refine((name) => {
-  const [first, second, number, ...rest] = name.split(' ');
-  return FIRST.includes(first) && SECOND.includes(second) && /^[1-9]\d?$/.test(number ?? '') && rest.length === 0;
-}, 'Choose a name from the game.');
+const nameSchema = z.string().max(80).transform((raw, context) => {
+  const result = checkPlayerName(raw);
+  if ('name' in result) return result.name;
+  context.addIssue({ code: z.ZodIssueCode.custom, message: result.problem });
+  return z.NEVER;
+});
 const scoreSchema = z.object({
   run: z.string().max(200),
   playerId,
@@ -67,6 +68,21 @@ router.get('/scores', asyncHandler(async (req, res) => {
   const viewer = playerId.safeParse(req.get('X-Player-Id'));
   res.set('Cache-Control', 'no-store');
   res.json({ top: await topScores(viewer.success ? viewer.data : undefined) });
+}));
+
+/** Checks a name before it is used, and renames the player's existing score if they have one. */
+router.post('/name', asyncHandler(async (req, res) => {
+  limit(req, 120);
+  const player = playerId.parse(req.body?.playerId);
+  const checked = checkPlayerName(String(req.body?.name ?? '').slice(0, 80));
+  if ('problem' in checked) throw new AppError(400, 'NAME_NOT_ALLOWED', checked.problem);
+  const ref = db.collection(COLLECTION).doc(recordId(player));
+  await db.runTransaction(async (transaction) => {
+    const current = (await transaction.get(ref)).data() as ScoreRecord | undefined;
+    if (current && current.name !== checked.name) transaction.update(ref, { name: checked.name });
+  });
+  cache = null;
+  res.json({ name: checked.name, top: await topScores(player) });
 }));
 
 router.post('/runs', asyncHandler(async (req, res) => {

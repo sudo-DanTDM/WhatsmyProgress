@@ -553,7 +553,8 @@ export function createRun({ canvas, calm, onHud, onEvent, onOver }: Options): Ru
     }
     for (const row of rows) {
       row.z += step;
-      row.items.forEach(({ mesh }) => { mesh.position.z = row.z; });
+      // After a crash, nothing may drift in front of the camera.
+      row.items.forEach(({ mesh }) => { mesh.position.z = row.z; mesh.visible = mode !== 'crash' || row.z < 1.2; });
       if (mode === 'play') {
         if (Math.abs(row.z) < 0.5 + step * 0.5) {
           const hit = row.lanes.some((kind, i) => kind && Math.abs(px - (i - 1) * LANE) < 1.05
@@ -578,7 +579,7 @@ export function createRun({ canvas, calm, onHud, onEvent, onOver }: Options): Ru
         if (mode === 'play') { tally.stars += 1; onEvent('star'); }
         return false;
       }
-      return s.z < 7;
+      return s.z < (mode === 'crash' ? 1.2 : 7);
     });
   }
 

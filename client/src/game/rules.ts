@@ -1,4 +1,4 @@
-/** Shared numbers and names. Keep in step with server/src/routes/game.routes.ts. */
+/** Shared numbers, and suggested names. Keep the points in step with server/src/routes/game.routes.ts. */
 export const STAR_POINTS = 25;
 export const CLOSE_POINTS = 15;
 export const START_SPEED = 13;

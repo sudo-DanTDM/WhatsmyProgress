@@ -24,6 +24,7 @@ vi.mock('../config/firebase', () => {
 });
 
 import { app } from '../index';
+import { checkPlayerName } from '../services/playerName.service';
 
 const API = '/api/v1/public/game';
 const A = '11111111-1111-4111-8111-111111111111';
@@ -71,9 +72,29 @@ describe('game leaderboard', () => {
     expect(store.size).toBe(0);
   });
 
-  it('accepts only names built from the lists', async () => {
-    for (const name of ['Real Name', 'Swift Falcon', 'Swift Falcon 0', 'Swift Falcon 27 x', '<b> Falcon 2']) {
-      expect((await play(A, name, { distance: 10 })).status).toBe(400);
+  it('accepts custom names and tidies them', async () => {
+    const res = await play(A, '  Daniel   A. ', { distance: 10 });
+    expect(res.body.top[0].name).toBe('Daniel A.');
+    for (const name of ['Cassie', 'Mr Dickens', 'Essex Fan', 'Zoë 7', 'आरव', 'Scunthorpe'.slice(0, 1) + 'am', 'Bass Player', "D'Arcy", 'Grape Juice', 'Nigel', 'Titan', 'Anna Lee']) {
+      expect([name, 'name' in checkPlayerName(name)]).toEqual([name, true]);
     }
+  });
+
+  it('refuses rude, disguised, unsafe and badly formed names', async () => {
+    for (const name of ['fuck', 'F u c k', 'sh1t head', 'fuuuck', 'n1gg3r', 'd i c k', 'A55', 'Admin', 'x', '7'.repeat(8), 'a'.repeat(19), '<b>hi</b>', 'call 5550100123', '....', 'fuсk']) {
+      expect([name, 'problem' in checkPlayerName(name)]).toEqual([name, true]);
+    }
+    expect((await play(A, 'sh1t', { distance: 10 })).status).toBe(400);
+    expect(store.size).toBe(0);
+  });
+
+  it('renames an existing score without changing it', async () => {
+    await play(A, 'Swift Falcon 27', { distance: 400 });
+    const res = await request(app).post(`${API}/name`).send({ playerId: A, name: 'Captain Zed' });
+    expect(res.body.top[0]).toMatchObject({ name: 'Captain Zed', score: 400, you: true });
+    expect((await request(app).post(`${API}/name`).send({ playerId: B, name: 'New Kid' })).status).toBe(200);
+    expect(store.size).toBe(1);
+    const bad = await request(app).post(`${API}/name`).send({ playerId: A, name: 'bitch' });
+    expect(bad.body.error).toMatchObject({ code: 'NAME_NOT_ALLOWED' });
   });
 });
