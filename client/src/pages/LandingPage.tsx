@@ -16,6 +16,7 @@ import {
 import { Link } from 'react-router-dom';
 import { AmbientWaveCanvas } from '../components/AmbientWaveCanvas';
 import { Brand } from '../components/Brand';
+import { MotionToggle, type MotionPreference } from '../components/MotionToggle';
 
 const workflows = [
   {
@@ -84,17 +85,17 @@ const dashboardViews = {
 };
 const dashboardViewOrder: Array<keyof typeof dashboardViews> = ['today', 'week', 'community'];
 
-export function LandingPage() {
+export function LandingPage({ motion }: { motion: MotionPreference }) {
+  const { reduced } = motion;
   const [scrollProgress, setScrollProgress] = useState(0);
   const [showBackToTop, setShowBackToTop] = useState(false);
   const [activeDashboardView, setActiveDashboardView] = useState<keyof typeof dashboardViews>('today');
 
   useEffect(() => {
     const revealElements = document.querySelectorAll<HTMLElement>('.landing-v3-reveal');
-    const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     let observer: IntersectionObserver | undefined;
 
-    if ('IntersectionObserver' in window && !prefersReducedMotion) {
+    if ('IntersectionObserver' in window && !reduced) {
       observer = new IntersectionObserver((entries) => {
         entries.forEach((entry) => {
           if (entry.isIntersecting) {
@@ -111,8 +112,10 @@ export function LandingPage() {
     let animationFrame = 0;
     const updateScrollState = () => {
       animationFrame = 0;
-      const scrollableHeight = document.documentElement.scrollHeight - window.innerHeight;
-      setScrollProgress(scrollableHeight > 0 ? Math.min(window.scrollY / scrollableHeight, 1) : 0);
+      if (!reduced) {
+        const scrollableHeight = document.documentElement.scrollHeight - window.innerHeight;
+        setScrollProgress(scrollableHeight > 0 ? Math.min(window.scrollY / scrollableHeight, 1) : 0);
+      }
       setShowBackToTop(window.scrollY > 560);
     };
     const scheduleScrollUpdate = () => {
@@ -129,7 +132,7 @@ export function LandingPage() {
       window.removeEventListener('resize', scheduleScrollUpdate);
       if (animationFrame) window.cancelAnimationFrame(animationFrame);
     };
-  }, []);
+  }, [reduced]);
 
   const handleGlowMove = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (event.pointerType !== 'mouse') return;
@@ -147,13 +150,19 @@ export function LandingPage() {
 
   return (
     <div className="landing-page landing-v3">
-      <div className="landing-v3-progress" aria-hidden="true">
-        <span style={{ transform: `scaleX(${scrollProgress})` }} />
-      </div>
+      {!reduced && (
+        <div className="landing-v3-progress" aria-hidden="true">
+          <span style={{ transform: `scaleX(${scrollProgress})` }} />
+        </div>
+      )}
 
       <main className="landing-v3-main">
-        <div className="landing-v3-stage" onPointerMove={handleGlowMove} onPointerLeave={resetGlow}>
-          <AmbientWaveCanvas />
+        <div
+          className="landing-v3-stage"
+          onPointerMove={reduced ? undefined : handleGlowMove}
+          onPointerLeave={reduced ? undefined : resetGlow}
+        >
+          {!reduced && <AmbientWaveCanvas />}
           <header className="landing-v3-header">
             <Link to="/" className="landing-v3-brand" aria-label="EduCore home">
               <Brand subtitle="THE SCHOOL WORKSPACE" />
@@ -162,28 +171,31 @@ export function LandingPage() {
               <a href="#platform">The workspace</a>
               <a href="#workflows">What it brings together</a>
             </nav>
-            <Link to="/login" className="landing-v3-signin">
-              Sign in <span><ArrowUpRight size={15} aria-hidden="true" /></span>
-            </Link>
+            <div className="landing-v3-controls">
+              <MotionToggle {...motion} />
+              <Link to="/login" className="landing-v3-signin">
+                Sign in <span><ArrowUpRight size={15} aria-hidden="true" /></span>
+              </Link>
+            </div>
           </header>
 
           <section className="landing-v3-hero" id="platform" aria-labelledby="landing-title">
             <div className="landing-v3-copy landing-v3-reveal">
-              <p className="landing-v3-eyebrow"><span /> THE SCHOOL DAY, GROWING TOGETHER</p>
+              <p className="landing-v3-eyebrow"><span /> ONE CALM HOME FOR YOUR SCHOOL</p>
               <h1 id="landing-title">
-                <span>A school day</span>
-                <em>in full bloom.</em>
+                <span>Your school,</span>
+                <em>in sync.</em>
               </h1>
               <p className="landing-v3-intro">
-                The little things add up to a better day. Bring your school community, classes and
-                student updates together in one thoughtful space.
+                Bring attendance, student records, admissions and family updates into one clear
+                workspace—so the school day runs smoothly for everyone.
               </p>
               <div className="landing-v3-actions">
                 <Link to="/login" className="landing-v3-primary">
                   Sign in to your school <ArrowRight size={17} aria-hidden="true" />
                 </Link>
                 <a className="landing-v3-secondary" href="#workflows">
-                  Explore the workspace <ArrowDown size={15} aria-hidden="true" />
+                  Explore the platform <ArrowDown size={15} aria-hidden="true" />
                 </a>
               </div>
               <div className="landing-v3-made-for">
@@ -192,7 +204,7 @@ export function LandingPage() {
                   <i><BookOpen size={13} /></i>
                   <i><UsersRound size={13} /></i>
                 </span>
-                <span>Made for teams, teachers & families</span>
+                <span>Made for school teams, teachers & families</span>
               </div>
             </div>
 
@@ -337,7 +349,7 @@ export function LandingPage() {
           aria-label="Back to top"
           onClick={() => window.scrollTo({
             top: 0,
-            behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+            behavior: reduced ? 'auto' : 'smooth',
           })}
         >
           <ArrowUp size={18} aria-hidden="true" />

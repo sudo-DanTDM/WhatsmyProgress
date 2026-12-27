@@ -1,0 +1,213 @@
+/* First Bell. RGB channels also power Tailwind's colour / opacity utilities. */
+:root {
+  --font-sans: "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-serif: Georgia, "Times New Roman", serif;
+  --font-mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+
+  --ink-rgb: 11 25 48;
+  --muted-rgb: 82 96 117;
+  --canvas-rgb: 249 247 242;
+  --surface-rgb: 255 255 255;
+  --line-rgb: 218 221 220;
+  --accent-rgb: 148 65 38;
+  --accent-hover-rgb: 116 47 25;
+  --accent-soft-rgb: 252 236 228;
+  --outline-rgb: 24 82 187;
+  --persimmon-rgb: 255 129 86;
+
+  --ink: rgb(var(--ink-rgb));
+  --muted: rgb(var(--muted-rgb));
+  --canvas: rgb(var(--canvas-rgb));
+  --surface: rgb(var(--surface-rgb));
+  --line: rgb(var(--line-rgb));
+  --accent: rgb(var(--accent-rgb));
+  --accent-hover: rgb(var(--accent-hover-rgb));
+  --accent-soft: rgb(var(--accent-soft-rgb));
+  --persimmon: rgb(var(--persimmon-rgb));
+  --focus-ring: rgb(var(--outline-rgb));
+  --field-edge: #798395;
+  --success: #215646;
+  --success-soft: #e4f4ed;
+  --warning: #894611;
+  --warning-soft: #ffefd0;
+  --danger: #a63042;
+  --danger-soft: #ffe9ec;
+
+  --control-height: 2.75rem;
+  --control-radius: .625rem;
+  --panel-radius: 1rem;
+  --ease-out: cubic-bezier(.2, .8, .2, 1);
+  --press-time: 120ms;
+  --tab-time: 180ms;
+  --panel-time: 220ms;
+}
+
+@layer base {
+  html { min-width: 320px; background: var(--canvas); }
+  body { min-height: 100vh; @apply bg-canvas font-sans text-base text-ink antialiased; }
+  h1, h2, h3, h4 { @apply font-display; }
+  :focus-visible {
+    outline: 3px solid var(--focus-ring);
+    outline-offset: 3px;
+  }
+  /* Move the hidden file input's keyboard focus cue onto its visible label. */
+  label:has(+ input[type="file"].sr-only:focus-visible) {
+    outline: 3px solid var(--focus-ring);
+    outline-offset: 3px;
+  }
+  button, a, input, select, textarea, summary { -webkit-tap-highlight-color: transparent; }
+  button:disabled, input:disabled, select:disabled, textarea:disabled { cursor: not-allowed; }
+  input:is([type="checkbox"], [type="radio"]) { accent-color: var(--accent); }
+  input[type="date"], time, table { font-variant-numeric: tabular-nums; }
+  ::selection { color: rgb(var(--ink-rgb)); background: var(--persimmon); }
+}
+
+@layer components {
+  .brand { @apply inline-flex min-w-0 max-w-full items-center; gap: .65rem; }
+  .brand-mark { width: 2rem; height: auto; flex: none; }
+  .brand-name {
+    @apply block truncate font-bold;
+    color: rgb(var(--ink-rgb));
+    font-size: 1.25rem;
+    line-height: 1.1;
+    letter-spacing: -.04em;
+  }
+  .brand-subtitle {
+    @apply block truncate;
+    margin-top: .25rem;
+    color: rgb(var(--muted-rgb));
+    font: 600 .6875rem/1.2 var(--font-mono);
+    letter-spacing: .065em;
+  }
+
+  .button, .demo-button, .motion-toggle {
+    @apply inline-flex items-center justify-center gap-2 border border-transparent px-4 py-2 text-sm font-semibold leading-snug;
+    min-height: var(--control-height);
+    min-width: var(--control-height);
+    border-radius: var(--control-radius);
+    transition: background-color var(--press-time), border-color var(--press-time),
+      color var(--press-time), box-shadow var(--press-time);
+    transition-timing-function: var(--ease-out);
+  }
+  .button svg, .demo-button svg, .motion-toggle svg { flex-shrink: 0; }
+  .button-primary {
+    color: var(--surface);
+    background: var(--ink);
+    box-shadow: 0 2px 4px rgb(var(--ink-rgb) / 12%);
+  }
+  .button-primary:hover:not(:disabled) { background: #203856; }
+  .button-primary:active:not(:disabled) { background: #061124; box-shadow: none; }
+  .button-secondary, .demo-button {
+    color: var(--ink);
+    background: var(--surface);
+    border-color: var(--field-edge);
+  }
+  .button-secondary:hover:not(:disabled), .demo-button:hover:not(:disabled),
+  .demo-button[aria-pressed="true"] {
+    color: var(--accent);
+    border-color: currentColor;
+    background: var(--accent-soft);
+  }
+  .demo-button { padding-inline: .75rem; font-size: .8125rem; }
+  .demo-button svg { color: var(--accent); }
+  .demo-button[aria-pressed="true"] { box-shadow: inset 0 0 0 1px currentColor; }
+  :is(.button, .demo-button, .field):disabled {
+    color: var(--muted);
+    background-color: #eef0f2;
+    border-color: var(--line);
+    box-shadow: none;
+    opacity: 1;
+  }
+  .text-link {
+    @apply text-sm font-semibold underline underline-offset-4;
+    color: var(--accent);
+  }
+  .text-link:hover:not(:disabled) { color: var(--accent-hover); }
+  .text-link:disabled { color: var(--muted); text-decoration: none; }
+
+  .field-label { @apply mb-1.5 block text-sm font-semibold; color: var(--ink); }
+  .field {
+    @apply block w-full min-w-0 border px-3.5 text-base leading-6;
+    min-height: var(--control-height);
+    padding-block: .625rem;
+    border-radius: var(--control-radius);
+    border-color: var(--field-edge);
+    color: var(--ink);
+    background-color: var(--surface);
+    transition: border-color var(--press-time) var(--ease-out);
+  }
+  .field::placeholder { color: var(--muted); opacity: 1; }
+  .field:hover:enabled { border-color: var(--ink); }
+  .field:focus { border-color: var(--focus-ring); }
+  .field[aria-invalid="true"], .field:user-invalid { border-color: var(--danger); box-shadow: inset 3px 0 var(--danger); }
+  select.field {
+    appearance: none;
+    padding-right: 2.5rem;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='%23526075' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right .75rem center;
+  }
+  .inline-error {
+    @apply flex items-start gap-2.5 border px-3.5 py-3 text-sm font-medium;
+    overflow-wrap: anywhere;
+    border-radius: var(--control-radius);
+    border-color: var(--danger);
+    color: var(--danger);
+    background: var(--danger-soft);
+  }
+  .inline-error svg { flex: none; margin-top: .1rem; }
+
+  .panel {
+    @apply min-w-0 border;
+    border-radius: var(--panel-radius);
+    border-color: var(--line);
+    background: var(--surface);
+    box-shadow: 0 3px 12px rgb(var(--ink-rgb) / 4%);
+  }
+  .toolbar-heading { @apply text-xl font-semibold tracking-tight; }
+  .icon-tile {
+    @apply inline-flex h-10 w-10 shrink-0 items-center justify-center;
+    border-radius: var(--control-radius);
+    color: var(--accent);
+    background: var(--accent-soft);
+  }
+  .icon-tile-small { @apply h-9 w-9; }
+  .notes { @apply rounded-lg px-4 py-3; }
+  .table-head { @apply border-y bg-canvas text-muted; border-color: var(--line); }
+  .workspace table th, .external-workspace table th { @apply whitespace-nowrap text-sm font-semibold normal-case tracking-normal; }
+  .workspace table td, .external-workspace table td { @apply text-sm; }
+
+  .motion-toggle {
+    color: rgb(var(--ink-rgb));
+    background: transparent;
+    padding-inline: .625rem;
+    white-space: nowrap;
+    font-size: .8125rem;
+  }
+  .motion-toggle:hover:not([aria-disabled="true"]) { background: rgb(var(--ink-rgb) / 6%); }
+  .motion-toggle[aria-disabled="true"] { color: rgb(var(--muted-rgb)); cursor: default; }
+
+}
+
+@media (forced-colors: active) {
+  html select.field { appearance: auto; background-image: none; }
+  html :focus-visible { outline-color: Highlight; }
+}
+
+/* The OS setting also works before React reads the stored preference. */
+@media (prefers-reduced-motion: reduce) {
+  html, *, *::before, *::after {
+    scroll-behavior: auto !important;
+    transition: none !important;
+    animation: none !important;
+  }
+}
+html[data-motion="reduced"],
+html[data-motion="reduced"] *,
+html[data-motion="reduced"] *::before,
+html[data-motion="reduced"] *::after {
+  scroll-behavior: auto !important;
+  transition: none !important;
+  animation: none !important;
+}
+

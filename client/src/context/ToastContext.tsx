@@ -47,9 +47,9 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
 
           const accentBar =
             toast.variant === 'success'
-              ? 'bg-emerald-500'
+              ? 'bg-success'
               : toast.variant === 'error'
-                ? 'bg-red-600'
+                ? 'bg-danger'
                 : 'bg-accent';
 
           return (
@@ -61,20 +61,20 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
               <span className={`absolute inset-y-0 left-0 w-1 ${accentBar}`} />
               <div className="mt-0.5 shrink-0">
                 {toast.variant === 'success' && (
-                  <CheckCircle2 className="h-5 w-5 text-emerald-600" />
+                  <CheckCircle2 className="h-5 w-5 text-success" />
                 )}
                 {toast.variant === 'error' && (
-                  <AlertCircle className="h-5 w-5 text-red-700" />
+                  <AlertCircle className="h-5 w-5 text-danger" />
                 )}
                 {toast.variant === 'info' && <Info className="h-5 w-5 text-accent" />}
               </div>
-              <p className="flex-1 text-sm font-medium leading-snug text-ink">
+              <p className="min-w-0 flex-1 break-words text-sm font-medium leading-snug text-ink">
                 {toast.message}
               </p>
               <button
                 type="button"
                 onClick={() => dismissToast(toast.id)}
-                className="rounded p-0.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-ink"
+                className="-m-2 grid h-11 w-11 shrink-0 place-items-center rounded-lg text-muted transition-colors hover:bg-canvas hover:text-ink focus-visible:outline-offset-[-3px]"
                 aria-label="Dismiss notification"
               >
                 <X className="h-4 w-4" />

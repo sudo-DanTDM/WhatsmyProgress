@@ -16,7 +16,7 @@ const STATUS_MAP: Record<
   },
   CORRECTION_REQUESTED: {
     label: 'Correction Requested',
-    className: 'bg-amber-50 text-amber-800 border-amber-300',
+    className: 'bg-warning-soft text-warning border-warning',
     Icon: AlertTriangle,
   },
   RESUBMITTED: {
@@ -26,12 +26,12 @@ const STATUS_MAP: Record<
   },
   APPROVED: {
     label: 'Approved',
-    className: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+    className: 'bg-success-soft text-success border-success',
     Icon: CheckCircle2,
   },
   REJECTED: {
     label: 'Rejected',
-    className: 'bg-red-50 text-red-700 border-red-200',
+    className: 'bg-danger-soft text-danger border-danger',
     Icon: XCircle,
   },
 };

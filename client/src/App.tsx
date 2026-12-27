@@ -1,4 +1,5 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { useMotionPreference } from './components/MotionToggle';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { AuthProvider } from './context/AuthContext';
 import { ToastProvider } from './context/ToastContext';
@@ -11,12 +12,14 @@ import { TeacherPortal } from './pages/TeacherPortal';
 import { UltraAdminPanel } from './pages/UltraAdminPanel';
 
 export function App() {
+  const motion = useMotionPreference();
+
   return (
     <ToastProvider>
       <AuthProvider>
         <BrowserRouter>
           <Routes>
-            <Route path="/" element={<LandingPage />} />
+            <Route path="/" element={<LandingPage motion={motion} />} />
             <Route path="/login" element={<LoginPage />} />
             <Route path="/external-attendance" element={<ExternalAppPage />} />
 

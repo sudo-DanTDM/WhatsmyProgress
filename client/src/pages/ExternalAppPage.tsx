@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
-import { AlertCircle, ClipboardList, KeyRound, Loader2, RefreshCw, UsersRound } from 'lucide-react';
+import { AlertCircle, KeyRound, Loader2, RefreshCw, UsersRound } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { Brand } from '../components/Brand';
 import { useToast } from '../context/ToastContext';
 import { externalApi, getErrorMessage } from '../services/api';
 import type { ExternalRosterResponse } from '../types/contract';
@@ -43,13 +44,7 @@ export function ExternalAppPage() {
     <div className="external-workspace">
       <header className="external-top">
         <div className="external-top-inner">
-          <span className="brand">
-            <span className="brand-mark"><ClipboardList size={21} aria-hidden="true" /></span>
-            <span className="min-w-0">
-              <span className="brand-name">Rollcall</span>
-              <span className="brand-subtitle">External attendance simulator</span>
-            </span>
-          </span>
+          <Brand name="Rollcall" subtitle="External attendance simulator" />
           <Link to="/" className="button button-secondary">EduCore portal</Link>
         </div>
       </header>
