@@ -24,7 +24,7 @@ const chapters = [
 ];
 
 const roles = [
-  { name: 'Families', text: 'Apply, fix what was flagged, and see your child’s record.', Icon: HeartHandshake },
+  { name: 'Families', text: 'Apply without an account, or sign in to see your child’s record.', Icon: HeartHandshake },
   { name: 'Teachers', text: 'Open today’s register for the classes you teach.', Icon: BookOpen },
   { name: 'School admins', text: 'Review applications, place students, manage classes and staff.', Icon: GraduationCap },
   { name: 'Platform admins', text: 'Register schools and look after their administrators.', Icon: Building2 },
@@ -109,19 +109,24 @@ export function LandingPage() {
           <p>Admissions, classes, attendance and family records, together. Scroll to look inside.</p>
           <div className="chapter-actions">
             <Link to="/login" className="button button-primary button-big">Sign in</Link>
+            <Link to="/apply" className="button button-quiet button-big">Apply for a place</Link>
             <button type="button" className="text-link" onClick={() => goTo('admissions')}>Look inside</button>
           </div>
         </Chapter>
 
         <Chapter id="admissions" side="right">
           <Headline lines={['Admissions,', 'start to finish']} />
-          <p>Families apply online and attach their documents. If something needs fixing, staff flag that field and the family corrects just that.</p>
+          <p>Families apply online, with or without an account. If something needs fixing, staff flag that field and the family corrects just that.</p>
           <ol className="stages">
             <li>Application submitted</li>
             <li>Correction requested</li>
             <li>Corrected and resubmitted</li>
             <li>Approved and enrolled</li>
           </ol>
+          <div className="chapter-actions">
+            <Link to="/apply" className="button button-primary">Apply for a place</Link>
+            <Link to="/apply/track" className="text-link">Track an application</Link>
+          </div>
         </Chapter>
 
         <Chapter id="classes" side="left">

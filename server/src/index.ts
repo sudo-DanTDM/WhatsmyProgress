@@ -5,6 +5,7 @@ import express from 'express';
 import helmet from 'helmet';
 import './config/firebase';
 import { errorHandler } from './middleware/errorHandler';
+import applyRoutes from './routes/apply.routes';
 import authRoutes from './routes/auth.routes';
 import externalRoutes from './routes/external.routes';
 import gameRoutes from './routes/game.routes';
@@ -21,6 +22,7 @@ app.use(cors());
 app.use(express.json({ limit: '1mb' }));
 
 // API v1 routes
+app.use('/api/v1/public/apply', applyRoutes);
 app.use('/api/v1/public/game', gameRoutes);
 app.use('/api/v1/public', publicRoutes);
 app.use('/api/v1/auth', authRoutes);

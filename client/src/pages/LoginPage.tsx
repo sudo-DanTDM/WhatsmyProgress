@@ -90,6 +90,8 @@ export function LoginPage() {
             </button>
           </form>
 
+          <p className="entrance-apply">New to the school? <Link className="text-link" to="/apply">Apply without an account</Link></p>
+
           {demoAccounts.length > 0 && (
             <details className="demo">
               <summary>Use a demo account</summary>

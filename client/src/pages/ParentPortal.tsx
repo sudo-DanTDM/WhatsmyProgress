@@ -9,41 +9,12 @@ import { useToast } from '../context/ToastContext';
 import { getErrorMessage, parentApi } from '../services/api';
 import { SchoolPath } from '../spaces/SchoolPath';
 import type { EnrolmentApplication, StudentApplicationData, StudentRecord } from '../types/contract';
-import { Empty, Field, genderLabel, Loading, longDate, Modal, PageHead, RefreshButton, useSection } from '../ui';
+import { APPLICATION_FIELDS, ChildStep, CorrectionField, EMPTY_FORM, fieldLabel, GuardianStep, StepList } from '../ui/application';
+import { Empty, genderLabel, Loading, longDate, Modal, PageHead, RefreshButton, useSection } from '../ui';
 
 const TABS = ['applications', 'students'] as const;
 type ParentTab = (typeof TABS)[number];
 const STEPS = ['Child', 'Guardian', 'Document'];
-
-const EMPTY_FORM: StudentApplicationData = {
-  studentFirstName: '',
-  studentLastName: '',
-  dob: '',
-  gender: 'FEMALE',
-  gradeApplyingFor: 'Grade 6',
-  guardianName: '',
-  guardianPhone: '',
-  address: '',
-  previousSchool: '',
-  documentUrl: '',
-};
-
-const EDITABLE_FIELD_ORDER: Array<{
-  key: keyof StudentApplicationData;
-  label: string;
-  type: 'text' | 'date' | 'gender' | 'textarea' | 'document';
-}> = [
-  { key: 'studentFirstName', label: 'First name', type: 'text' },
-  { key: 'studentLastName', label: 'Last name', type: 'text' },
-  { key: 'dob', label: 'Date of birth', type: 'date' },
-  { key: 'gender', label: 'Gender', type: 'gender' },
-  { key: 'gradeApplyingFor', label: 'Grade applying for', type: 'text' },
-  { key: 'guardianName', label: 'Guardian name', type: 'text' },
-  { key: 'guardianPhone', label: 'Guardian phone', type: 'text' },
-  { key: 'previousSchool', label: 'Previous school', type: 'text' },
-  { key: 'address', label: 'Home address', type: 'textarea' },
-  { key: 'documentUrl', label: 'Supporting document', type: 'document' },
-];
 
 export function ParentPortal() {
   const { user } = useAuth();
@@ -235,10 +206,10 @@ export function ParentPortal() {
     { id: 'applications', label: 'Applications', short: 'Applications', Icon: FileText, count: needsYou },
     { id: 'students', label: 'My children', short: 'Children', Icon: GraduationCap },
   ];
-  const labelOf = (field: string) => EDITABLE_FIELD_ORDER.find(({ key }) => key === field)?.label ?? field;
   const set = (key: keyof StudentApplicationData) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
     setFormData((prev) => ({ ...prev, [key]: e.target.value }));
-  const genderOptions = <><option value="FEMALE">Female</option><option value="MALE">Male</option><option value="OTHER">Other</option></>;
+  const setCorrection = (key: keyof StudentApplicationData) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
+    setCorrectionData((prev) => ({ ...prev, [key]: e.target.value }));
 
   return (
     <PortalShell sections={sections} active={activeTab} onSelect={setActiveTab}>
@@ -255,26 +226,9 @@ export function ParentPortal() {
             {showNewForm && (
               <form className="panel panel-pad" onSubmit={handleSubmitApplication} aria-label="New application">
                 <h2>New application</h2>
-                <ol className="form-steps">{STEPS.map((label, i) => (
-                  <li key={label} className={i < step ? 'done' : undefined} aria-current={i === step ? 'step' : undefined}><b>{i + 1}</b>{label}</li>
-                ))}</ol>
-                {step === 0 && (
-                  <div className="form-grid two">
-                    <Field label="First name" htmlFor="app-first"><input id="app-first" className="field" required maxLength={80} value={formData.studentFirstName} onChange={set('studentFirstName')} /></Field>
-                    <Field label="Last name" htmlFor="app-last"><input id="app-last" className="field" required maxLength={80} value={formData.studentLastName} onChange={set('studentLastName')} /></Field>
-                    <Field label="Date of birth" htmlFor="app-dob"><input id="app-dob" type="date" className="field" required value={formData.dob} onChange={set('dob')} /></Field>
-                    <Field label="Gender" htmlFor="app-gender"><select id="app-gender" className="field" value={formData.gender} onChange={set('gender')}>{genderOptions}</select></Field>
-                    <Field label="Grade applying for" htmlFor="app-grade"><input id="app-grade" className="field" required maxLength={40} value={formData.gradeApplyingFor} onChange={set('gradeApplyingFor')} /></Field>
-                    <Field label="Previous school (optional)" htmlFor="app-prev-school"><input id="app-prev-school" className="field" maxLength={150} value={formData.previousSchool} onChange={set('previousSchool')} /></Field>
-                  </div>
-                )}
-                {step === 1 && (
-                  <div className="form-grid two">
-                    <Field label="Guardian name" htmlFor="app-guardian"><input id="app-guardian" className="field" required maxLength={120} value={formData.guardianName} onChange={set('guardianName')} /></Field>
-                    <Field label="Guardian phone" htmlFor="app-phone"><input id="app-phone" type="tel" className="field" required minLength={5} maxLength={30} value={formData.guardianPhone} onChange={set('guardianPhone')} /></Field>
-                    <Field wide label="Home address" htmlFor="app-address"><textarea id="app-address" className="field" required rows={3} maxLength={300} value={formData.address} onChange={set('address')} /></Field>
-                  </div>
-                )}
+                <StepList steps={STEPS} step={step} />
+                {step === 0 && <ChildStep data={formData} set={set} />}
+                {step === 1 && <GuardianStep data={formData} set={set} />}
                 {step === 2 && (
                   <div>
                     <p className="field-label">Birth certificate or transcript (optional)</p>
@@ -314,7 +268,7 @@ export function ParentPortal() {
                     <div className="note full">
                       <strong>The school asked for a correction</strong>
                       <p>{app.adminNotes || 'Please check the fields below and update them.'}</p>
-                      <div className="tags">{app.flaggedFields.map((field) => <span key={field} className="tag">{labelOf(field)}</span>)}</div>
+                      <div className="tags">{app.flaggedFields.map((field) => <span key={field} className="tag">{fieldLabel(field)}</span>)}</div>
                       <button type="button" className="button button-primary" onClick={() => openCorrectionModal(app)}><PencilLine size={18} aria-hidden="true" />Make the correction</button>
                     </div>
                   )}
@@ -356,10 +310,8 @@ export function ParentPortal() {
           title="Make the correction" subtitle={`${editingApp.studentData.studentFirstName}, ${editingApp.referenceCode}`}>
           <form onSubmit={handleSubmitCorrection} className="form-grid">
             {editingApp.adminNotes && <p className="notice notice-warn">{editingApp.adminNotes}</p>}
-            {EDITABLE_FIELD_ORDER.filter(({ key }) => editingApp.flaggedFields.includes(key)).map(({ key, label, type }) => {
-              const id = `fix-${key}`;
-              const value = String(correctionData[key] ?? '');
-              const update = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => setCorrectionData((p) => ({ ...p, [key]: e.target.value }));
+            {APPLICATION_FIELDS.filter(({ key }) => editingApp.flaggedFields.includes(key)).map((field) => {
+              const { key, label, type } = field;
               if (type === 'document') return (
                 <div key={key}>
                   <p className="field-label">{label}</p>
@@ -372,18 +324,12 @@ export function ParentPortal() {
                   </div>
                 </div>
               );
-              return (
-                <Field key={key} label={label} htmlFor={id}>
-                  {type === 'gender' ? <select id={id} className="field" value={value} onChange={update}>{genderOptions}</select>
-                    : type === 'textarea' ? <textarea id={id} className="field" rows={3} required value={value} onChange={update} />
-                    : <input id={id} type={type} className="field" required={key !== 'previousSchool'} value={value} onChange={update} />}
-                </Field>
-              );
+              return <CorrectionField key={key} field={field} data={correctionData} set={setCorrection} />;
             })}
             <details>
               <summary className="text-link">See the rest of the application</summary>
               <dl className="pairs" style={{ marginTop: '1rem' }}>
-                {EDITABLE_FIELD_ORDER.filter(({ key }) => key !== 'documentUrl' && !editingApp.flaggedFields.includes(key)).map(({ key, label }) => (
+                {APPLICATION_FIELDS.filter(({ key }) => key !== 'documentUrl' && !editingApp.flaggedFields.includes(key)).map(({ key, label }) => (
                   <div key={key}><dt>{label}</dt><dd>{key === 'gender' ? genderLabel[editingApp.studentData.gender] : key === 'dob' ? longDate(editingApp.studentData.dob) : editingApp.studentData[key] || 'Not given'}</dd></div>
                 ))}
               </dl>

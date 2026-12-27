@@ -543,6 +543,9 @@ export function SchoolMgmtPortal() {
         <Modal wide id="review-dialog-title" busy={submittingReview} onClose={() => setReviewApp(null)}
           title={`${reviewApp.studentData.studentFirstName} ${reviewApp.studentData.studentLastName}`}
           subtitle={<><span>{reviewApp.referenceCode}</span><StatusBadge status={reviewApp.status} /></>}>
+          {reviewApp.submittedBy === 'GUEST' && (
+            <p className="notice notice-info" style={{ marginBottom: '1.2rem' }}>This family applied without an account. They check back with a private code, so call {reviewApp.studentData.guardianPhone} if it’s urgent or you need a document.</p>
+          )}
           <div className="review">
             <ul className="facts">
               {APPLICATION_FIELD_LABELS.map(({ key, label }) => {
@@ -555,7 +558,7 @@ export function SchoolMgmtPortal() {
                         ? value ? <a className="text-link" href={value} target="_blank" rel="noopener noreferrer"><FileText size={16} className="inline" aria-hidden="true" /> View document <ExternalLink size={14} className="inline" aria-hidden="true" /></a> : 'None uploaded'
                         : <strong>{!value ? 'Not given' : key === 'dob' ? longDate(value) : key === 'gender' ? genderLabel[reviewApp.studentData.gender] : value}</strong>}
                     </div>
-                    {reviewApp.status !== 'APPROVED' && (
+                    {reviewApp.status !== 'APPROVED' && !(key === 'documentUrl' && reviewApp.submittedBy === 'GUEST') && (
                       <label><input type="checkbox" checked={flaggedFields.includes(key)} onChange={() => toggleFlaggedField(key)} aria-label={`Flag ${label.toLowerCase()}`} />Flag</label>
                     )}
                   </li>
@@ -566,6 +569,7 @@ export function SchoolMgmtPortal() {
               <div className="decision"><h3>Approved and enrolled</h3><p>This student now has a record in the Students section.</p></div>
             ) : (
               <div className="stack" style={{ alignContent: 'start' }}>
+                {reviewApp.status === 'CORRECTION_REQUESTED' && <p className="notice notice-warn">Waiting for the family to send their correction.</p>}
                 <section className="decision">
                   <h3>Approve and enrol</h3>
                   <Field label="Place in class" htmlFor="approve-class-select">
@@ -573,7 +577,7 @@ export function SchoolMgmtPortal() {
                       {classes.length === 0 && <option value="">No classes available</option>}{classOptions}
                     </select>
                   </Field>
-                  <button type="button" className="button button-primary" disabled={submittingReview || !approveClassId} onClick={() => void handleApproveApplication()}>
+                  <button type="button" className="button button-primary" disabled={submittingReview || !approveClassId || reviewApp.status === 'CORRECTION_REQUESTED'} onClick={() => void handleApproveApplication()}>
                     {submittingReview && <Loader2 size={18} className="animate-spin" aria-hidden="true" />}Approve and enrol
                   </button>
                 </section>
@@ -582,7 +586,7 @@ export function SchoolMgmtPortal() {
                   <Field label="What should the family change?" htmlFor="review-notes" hint={flaggedFields.length ? `${flaggedFields.length} flagged` : 'Flag at least one field in the list.'}>
                     <textarea id="review-notes" rows={3} maxLength={1000} className="field" value={adminNotes} onChange={(e) => setAdminNotes(e.target.value)} />
                   </Field>
-                  <button type="button" className="button button-warn" disabled={submittingReview} onClick={() => void handleRequestCorrection()}>Request correction</button>
+                  <button type="button" className="button button-warn" disabled={submittingReview || reviewApp.status === 'CORRECTION_REQUESTED'} onClick={() => void handleRequestCorrection()}>Request correction</button>
                 </section>
               </div>
             )}

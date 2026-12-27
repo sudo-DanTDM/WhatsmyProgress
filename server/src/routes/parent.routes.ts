@@ -1,10 +1,9 @@
-import crypto from 'crypto';
 import type { Request } from 'express';
 import { Router } from 'express';
-import { z } from 'zod';
 import { db } from '../config/firebase';
 import { requireRole, verifyFirebaseToken } from '../middleware/auth';
 import { AppError, asyncHandler } from '../middleware/errorHandler';
+import { generateReferenceCode, prepareCorrection, studentApplicationDataSchema } from '../services/applicationForm.service';
 import { recordAuditLog } from '../services/audit.service';
 import type {
   EnrolmentApplication,
@@ -23,26 +22,6 @@ function requireParentSchoolId(req: Request): string {
     throw new AppError(403, 'FORBIDDEN', 'Parent account must be associated with a school.');
   }
   return schoolId;
-}
-
-const studentApplicationDataSchema = z.object({
-  studentFirstName: z.string().trim().min(1, 'studentFirstName is required.').max(80),
-  studentLastName: z.string().trim().min(1, 'studentLastName is required.').max(80),
-  dob: z.string().trim().min(1, 'dob is required.').max(32),
-  gender: z.enum(['MALE', 'FEMALE', 'OTHER']),
-  gradeApplyingFor: z.string().trim().min(1, 'gradeApplyingFor is required.').max(40),
-  guardianName: z.string().trim().min(1, 'guardianName is required.').max(120),
-  guardianPhone: z.string().trim().min(5, 'guardianPhone is required.').max(30),
-  address: z.string().trim().min(1, 'address is required.').max(300),
-  previousSchool: z.string().trim().max(150).optional(),
-  documentUrl: z.string().trim().url('documentUrl must be a valid URL.').optional(),
-});
-
-const partialStudentDataSchema = studentApplicationDataSchema.partial();
-
-function generateReferenceCode(): string {
-  const suffix = crypto.randomBytes(2).toString('hex').toUpperCase();
-  return `APP-2026-${suffix}`;
 }
 
 router.post(
@@ -118,14 +97,6 @@ router.patch(
       );
     }
 
-    if (existing.status !== 'CORRECTION_REQUESTED') {
-      throw new AppError(
-        400,
-        'INVALID_APPLICATION_STATUS',
-        'Application can only be edited when status is CORRECTION_REQUESTED.'
-      );
-    }
-
     const rawBody = req.body as Record<string, unknown> | undefined;
     const candidatePayload =
       rawBody &&
@@ -137,47 +108,9 @@ router.patch(
         ? (rawBody.studentData as Record<string, unknown>)
         : rawBody;
 
-    if (!candidatePayload || typeof candidatePayload !== 'object' || Array.isArray(candidatePayload)) {
-      throw new AppError(400, 'VALIDATION_ERROR', 'Request body must contain updated field values.');
-    }
-
-    const incomingKeys = Object.keys(candidatePayload);
-    if (incomingKeys.length === 0) {
-      throw new AppError(400, 'VALIDATION_ERROR', 'At least one flagged field must be updated.');
-    }
-
-    const flaggedSet = new Set<string>(existing.flaggedFields);
-    for (const key of incomingKeys) {
-      if (!flaggedSet.has(key)) {
-        throw new AppError(
-          400,
-          'UNFLAGGED_FIELD_EDIT',
-          `Field '${key}' was not flagged for correction and cannot be modified.`
-        );
-      }
-    }
-
-    const validatedUpdates = partialStudentDataSchema.parse(candidatePayload);
-    const updatedStudentData: StudentApplicationData = {
-      ...existing.studentData,
-      ...validatedUpdates,
-    };
-
-    const now = new Date().toISOString();
-    const updatedApplication: EnrolmentApplication = {
-      ...existing,
-      studentData: updatedStudentData,
-      status: 'RESUBMITTED',
-      flaggedFields: [],
-      updatedAt: now,
-    };
-
-    await appRef.update({
-      studentData: updatedStudentData,
-      status: 'RESUBMITTED',
-      flaggedFields: [],
-      updatedAt: now,
-    });
+    const { changes, updatedFields } = prepareCorrection(existing, candidatePayload);
+    const updatedApplication: EnrolmentApplication = { ...existing, ...changes };
+    await appRef.update(changes);
 
     await recordAuditLog({
       action: 'APPLICATION_RESUBMITTED',
@@ -186,7 +119,7 @@ router.patch(
       actorRole: req.user!.role,
       targetType: 'application',
       targetId: id,
-      details: { updatedFields: incomingKeys },
+      details: { updatedFields },
     });
 
     res.json({ application: updatedApplication });

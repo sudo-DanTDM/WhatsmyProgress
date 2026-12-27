@@ -301,6 +301,10 @@ router.post(
       );
     }
 
+    if (existing.submittedBy === 'GUEST' && flaggedFields.includes('documentUrl')) {
+      throw new AppError(400, 'GUEST_DOCUMENT', 'This family applied without an account, so they cannot upload a document. Ask for it in your message or by phone.');
+    }
+
     const now = new Date().toISOString();
     const uniqueFlaggedFields = Array.from(new Set(flaggedFields));
 

@@ -47,7 +47,9 @@ export interface EnrolmentApplication {
   id: string;
   referenceCode: string;
   schoolId: string;
+  /** Empty when the family applied without an account. */
   parentId: string;
+  submittedBy?: 'GUEST';
   status: ApplicationStatus;
   studentData: StudentApplicationData;
   flaggedFields: (keyof StudentApplicationData)[];

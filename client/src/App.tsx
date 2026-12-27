@@ -8,6 +8,8 @@ import { LandingPage } from './pages/LandingPage';
 import type { UserRole } from './types/contract';
 
 const LoginPage = lazy(() => import('./pages/LoginPage').then((m) => ({ default: m.LoginPage })));
+const ApplyPage = lazy(() => import('./pages/ApplyPage').then((m) => ({ default: m.ApplyPage })));
+const TrackPage = lazy(() => import('./pages/ApplyPage').then((m) => ({ default: m.TrackPage })));
 const ExternalAppPage = lazy(() => import('./pages/ExternalAppPage').then((m) => ({ default: m.ExternalAppPage })));
 const UltraAdminPanel = lazy(() => import('./pages/UltraAdminPanel').then((m) => ({ default: m.UltraAdminPanel })));
 const SchoolMgmtPortal = lazy(() => import('./pages/SchoolMgmtPortal').then((m) => ({ default: m.SchoolMgmtPortal })));
@@ -28,6 +30,8 @@ export function App() {
               <Routes>
                 <Route path="/" element={<LandingPage />} />
                 <Route path="/login" element={<LoginPage />} />
+                <Route path="/apply" element={<ApplyPage />} />
+                <Route path="/apply/track" element={<TrackPage />} />
                 <Route path="/external-attendance" element={<ExternalAppPage />} />
                 <Route path="/ultra-admin" element={only('ULTRA_ADMIN', <UltraAdminPanel />)} />
                 <Route path="/school-admin" element={only('SCHOOL_ADMIN', <SchoolMgmtPortal />)} />

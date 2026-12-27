@@ -1,7 +1,7 @@
 /* Signed-in workspace: rail, page furniture, tables, dialogs. */
 .workspace { min-height: 100vh; position: relative; isolation: isolate; }
 /* The campus itself, out of focus behind the work */
-.workspace::before, .rollcall::before { content: ''; position: fixed; z-index: -1; inset: -2rem; background: linear-gradient(105deg, rgb(5 10 19 / 93%), rgb(6 12 23 / 80%) 55%, rgb(6 12 23 / 70%)), var(--night) url('/night-campus.webp') center / cover; }
+.workspace::before, .rollcall::before, .apply::before { content: ''; position: fixed; z-index: -1; inset: -2rem; background: linear-gradient(105deg, rgb(5 10 19 / 93%), rgb(6 12 23 / 80%) 55%, rgb(6 12 23 / 70%)), var(--night) url('/night-campus.webp') center / cover; }
 .skip-link { position: fixed; z-index: 100; top: .5rem; left: .5rem; padding: .6rem 1rem; border-radius: .8rem; color: var(--on-glow); background: var(--ultra); transform: translateY(-200%); }
 .skip-link:focus { transform: none; }
 .session-loading { min-height: 100vh; display: grid; place-content: center; justify-items: center; gap: 1.2rem; background: var(--field); }
@@ -147,6 +147,16 @@ fieldset { min-width: 0; }
 .roster { display: grid; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); gap: 1rem; perspective: 1200px; }
 .roster li { display: flex; align-items: center; gap: .8rem; padding: .9rem 1rem; border-radius: 1.2rem; background: var(--glass); box-shadow: var(--lift-1); animation: deal .6s calc(var(--i) * 45ms) var(--ease) backwards; }
 .roster .avatar { background: var(--present-solid); }
+
+/* Applying without an account */
+.apply { position: relative; isolation: isolate; min-height: 100vh; }
+.apply-main { max-width: 52rem; margin: auto; padding: 1.4rem clamp(1rem, 4vw, 2rem) 4rem; }
+.apply-main .panel { backdrop-filter: blur(14px); }
+.apply-code { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; margin: 1.2rem 0; padding: 1.1rem 1.2rem 1.1rem 1.5rem; border-radius: 1.2rem; background: var(--field); box-shadow: inset 0 0 0 2px var(--amber), 0 0 44px rgb(255 170 60 / 20%); }
+.apply-code output { font: 800 clamp(1.5rem, 5.6vw, 2.5rem)/1.1 var(--font-display); letter-spacing: .02em; font-variant-numeric: tabular-nums; }
+.apply-code .page-actions { margin-left: auto; }
+.trap { position: absolute; left: -9999px; }
+@media print { .apply::before, .rollcall-top, .no-print { display: none !important; } body, .apply, .apply .panel, .apply-code { color: #000; background: #fff; box-shadow: none; } .apply .sub { color: #333; } }
 @keyframes deal { from { opacity: 0; transform: translate(-60px, 80px) rotateY(80deg); } }
 
 @media (max-width: 899px) {

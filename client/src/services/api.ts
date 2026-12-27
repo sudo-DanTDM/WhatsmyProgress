@@ -306,3 +306,40 @@ export const gameApi = {
       body: JSON.stringify(body),
     }),
 };
+
+// -----------------------------------------------------------------------------
+// 8. Applying without an account
+// -----------------------------------------------------------------------------
+export type GuestFormData = Omit<StudentApplicationData, 'documentUrl'>;
+export interface GuestApplication {
+  referenceCode: string;
+  schoolName: string;
+  status: ApplicationStatus;
+  studentData: GuestFormData;
+  flaggedFields: (keyof StudentApplicationData)[];
+  adminNotes?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export const applyApi = {
+  getSchools: () => request<{ schools: Array<{ id: string; name: string; code: string }> }>('/api/v1/public/schools'),
+
+  send: (schoolId: string, studentData: GuestFormData) =>
+    request<{ code: string; application: GuestApplication }>('/api/v1/public/apply/applications', {
+      method: 'POST',
+      body: JSON.stringify({ schoolId, studentData }),
+    }),
+
+  find: (code: string) =>
+    request<{ application: GuestApplication }>('/api/v1/public/apply/applications/find', {
+      method: 'POST',
+      body: JSON.stringify({ code }),
+    }),
+
+  correct: (code: string, changes: Partial<GuestFormData>) =>
+    request<{ application: GuestApplication }>('/api/v1/public/apply/applications/correct', {
+      method: 'POST',
+      body: JSON.stringify({ code, changes }),
+    }),
+};

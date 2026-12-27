@@ -1,8 +1,9 @@
 import crypto from 'crypto';
-import { Router, type Request } from 'express';
+import { Router } from 'express';
 import { z } from 'zod';
 import { db } from '../config/firebase';
 import { AppError, asyncHandler } from '../middleware/errorHandler';
+import { limit } from '../middleware/rateLimit';
 
 /**
  * Shared leaderboard for the hidden game. It is open to visitors who are not signed in, so:
@@ -50,18 +51,6 @@ const scoreSchema = z.object({
   stars: z.number().int().min(0),
   close: z.number().int().min(0),
 });
-
-const hits = new Map<string, { count: number; resets: number }>();
-function limit(req: Request, perMinute: number) {
-  const now = Date.now();
-  if (hits.size > 5000) for (const [key, hit] of hits) if (hit.resets < now) hits.delete(key);
-  const key = `${req.path}:${req.ip}`;
-  const hit = hits.get(key);
-  if (!hit || hit.resets < now) { hits.set(key, { count: 1, resets: now + 60_000 }); return; }
-  hit.count += 1;
-  // A whole school can share one address, so this only stops floods.
-  if (hit.count > perMinute) throw new AppError(429, 'TOO_MANY_REQUESTS', 'Too many games at once. Try again in a minute.');
-}
 
 let cache: { at: number; rows: Array<ScoreRecord & { id: string }> } | null = null;
 async function topScores(viewer?: string) {

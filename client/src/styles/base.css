@@ -102,6 +102,7 @@
   .notice { display: flex; gap: .65rem; align-items: flex-start; padding: .8rem 1rem; border-radius: .9rem; line-height: 1.45; }
   .notice svg { flex: none; margin-top: .15rem; }
   .notice-error { color: var(--absent); background: var(--absent-soft); }
+  .notice-info { color: var(--ultra-deep); background: var(--ultra-soft); }
   .notice-warn { color: var(--late); background: var(--late-soft); }
 
   .status { display: inline-flex; align-items: center; gap: .4rem; padding: .22rem .7rem .22rem .5rem; border-radius: 2rem; font-size: .9375rem; font-weight: 650; line-height: 1.35; white-space: nowrap; }
