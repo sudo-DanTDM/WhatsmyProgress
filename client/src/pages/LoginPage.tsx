@@ -1,22 +1,20 @@
-import { useState, type FormEvent } from 'react';
-import {
-  AlertCircle, ArrowLeft, ArrowUpRight, BookOpen, Building2, ExternalLink, Eye, EyeOff,
-  Loader2, LockKeyhole, Shield, UserRound,
-} from 'lucide-react';
+import { useEffect, useState, type FormEvent } from 'react';
+import { AlertCircle, ArrowLeft, Eye, EyeOff, Loader2 } from 'lucide-react';
 import { Link, Navigate } from 'react-router-dom';
 import { Brand } from '../components/Brand';
-import { SchoolDayArtwork } from '../components/SchoolDayArtwork';
 import { getDashboardRoute, useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
+import { useCampus } from '../scene/useCampus';
 import { getErrorMessage } from '../services/api';
+import { showDemo } from '../ui';
 
-const demoAccounts = [
-  { label: 'Platform admin', email: 'ultra@platform.com', Icon: Shield },
-  { label: 'School admin', email: 'admin@greenvalley.edu', Icon: Building2 },
-  { label: 'Teacher 6A', email: 'teacher6a@greenvalley.edu', Icon: BookOpen },
-  { label: 'Teacher 6B', email: 'teacher6b@greenvalley.edu', Icon: BookOpen },
-  { label: 'Parent', email: 'parent@example.com', Icon: UserRound },
-];
+const demoAccounts = showDemo ? [
+  { label: 'Platform admin', email: 'ultra@platform.com' },
+  { label: 'School admin', email: 'admin@greenvalley.edu' },
+  { label: 'Teacher 6A', email: 'teacher6a@greenvalley.edu' },
+  { label: 'Teacher 6B', email: 'teacher6b@greenvalley.edu' },
+  { label: 'Parent', email: 'parent@example.com' },
+].map((account) => ({ ...account, password: 'Password123!' })) : [];
 
 export function LoginPage() {
   const { user, loading, authError, login } = useAuth();
@@ -26,14 +24,17 @@ export function LoginPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showSessionError, setShowSessionError] = useState(true);
+  const { canvas, canvasKey, campus, state } = useCampus('door');
+
+  // The doors swing open while the account is checked, and close again if it fails.
+  useEffect(() => { campus.current?.setDoor(busy); }, [busy, campus, state, canvasKey]);
 
   if (!loading && user) return <Navigate to={getDashboardRoute(user.role)} replace />;
 
-  function fillDemo(email: string) {
-    setCredentials({ email, password: 'Password123!' });
+  function change(next: Partial<typeof credentials>) {
+    setCredentials({ ...credentials, ...next });
     setError(null);
     setShowSessionError(false);
-    showToast('Demo credentials filled. Select Sign in to continue.', 'info');
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -45,9 +46,7 @@ export function LoginPage() {
       const profile = await login(credentials.email, credentials.password);
       showToast(`Welcome back, ${profile.name}.`, 'success');
     } catch (err) {
-      const message = getErrorMessage(err, 'Could not sign in.');
-      setError(message);
-      showToast(message, 'error');
+      setError(getErrorMessage(err, 'Could not sign in.'));
     } finally {
       setBusy(false);
     }
@@ -56,118 +55,54 @@ export function LoginPage() {
   const formError = error || (showSessionError ? authError : null);
 
   return (
-    <div className="login-page">
-      <header className="login-topbar">
-        <Link to="/" className="login-brand" aria-label="EduCore home">
-          <Brand subtitle="THE SCHOOL WORKSPACE" />
-        </Link>
-        <Link to="/external-attendance" className="login-utility">
-          <ExternalLink size={16} aria-hidden="true" />
-          <span>External attendance</span>
-          <ArrowUpRight size={14} aria-hidden="true" />
-        </Link>
+    <div className="entrance" data-scene={state}>
+      <canvas key={canvasKey} ref={canvas} className="day-canvas" aria-hidden="true" />
+      <header className="day-top">
+        <Link to="/" aria-label="EduCore home"><Brand /></Link>
+        <Link to="/" className="button button-quiet"><ArrowLeft size={17} aria-hidden="true" />Home</Link>
       </header>
 
-      <main className="login-layout">
-        <section className="login-story" aria-labelledby="login-story-title">
-          <Link to="/" className="back-home"><ArrowLeft size={14} aria-hidden="true" /> Back to home</Link>
-          <p className="story-eyebrow"><span /> YOUR SCHOOL, IN ONE PLACE</p>
-          <h1 id="login-story-title">Good to have <em>you back.</em></h1>
-          <p className="story-description">
-            Pick up where your school day left off. Your classes, records and people are right here.
-          </p>
-          <SchoolDayArtwork />
-        </section>
+      <main className="entrance-main">
+        <section className="entrance-door" aria-labelledby="auth-title">
+          <h1 id="auth-title">Come on in</h1>
+          <p>Sign in with your school account.</p>
 
-        <section className="auth-card" aria-labelledby="auth-title">
-          <div className="auth-card-top">
-            <span className="auth-icon"><LockKeyhole size={17} aria-hidden="true" /></span>
-            <span className="auth-top-note">SECURE SCHOOL ACCESS</span>
-          </div>
-          <div className="auth-intro">
-            <h2 id="auth-title">Sign in</h2>
-            <p>Use your school account to continue.</p>
-          </div>
-
-          <form className="auth-form login-form" onSubmit={handleSubmit}>
-            {formError && <p className="inline-error" role="alert"><AlertCircle size={17} />{formError}</p>}
-
+          <form className="form-grid" onSubmit={handleSubmit}>
+            {formError && <p className="notice notice-error" role="alert"><AlertCircle size={18} aria-hidden="true" />{formError}</p>}
             <div>
               <label className="field-label" htmlFor="auth-email">Email address</label>
-              <input
-                className="field"
-                id="auth-email"
-                type="email"
-                required
-                autoComplete="username"
-                placeholder="you@school.edu"
-                value={credentials.email}
-                onChange={(event) => {
-                  setCredentials({ ...credentials, email: event.target.value });
-                  setError(null);
-                  setShowSessionError(false);
-                }}
-              />
+              <input className="field" id="auth-email" type="email" required autoComplete="username" placeholder="you@school.edu"
+                value={credentials.email} onChange={(event) => change({ email: event.target.value })} />
             </div>
-
             <div>
               <label className="field-label" htmlFor="auth-password">Password</label>
-              <div className="password-control">
-                <input
-                  className="field password-field"
-                  id="auth-password"
-                  type={visible ? 'text' : 'password'}
-                  required
-                  autoComplete="current-password"
-                  placeholder="Enter your password"
-                  value={credentials.password}
-                  onChange={(event) => {
-                    setCredentials({ ...credentials, password: event.target.value });
-                    setError(null);
-                    setShowSessionError(false);
-                  }}
-                />
-                <button
-                  className="password-toggle"
-                  type="button"
-                  aria-label={visible ? 'Hide password' : 'Show password'}
-                  onClick={() => setVisible(!visible)}
-                >
-                  {visible ? <EyeOff size={18} /> : <Eye size={18} />}
+              <div className="password">
+                <input className="field" id="auth-password" type={visible ? 'text' : 'password'} required autoComplete="current-password"
+                  value={credentials.password} onChange={(event) => change({ password: event.target.value })} />
+                <button className="icon-button" type="button" aria-label={visible ? 'Hide password' : 'Show password'} onClick={() => setVisible(!visible)}>
+                  {visible ? <EyeOff size={19} /> : <Eye size={19} />}
                 </button>
               </div>
             </div>
-
-            <button className="button button-primary auth-submit" type="submit" disabled={busy || loading}>
-              {busy || loading
-                ? <Loader2 size={17} className="animate-spin" aria-hidden="true" />
-                : <LockKeyhole size={17} aria-hidden="true" />}
+            <button className="button button-primary button-big" type="submit" disabled={busy || loading}>
+              {(busy || loading) && <Loader2 size={18} className="animate-spin" aria-hidden="true" />}
               {busy ? 'Signing in…' : loading ? 'Checking session…' : 'Sign in'}
             </button>
           </form>
 
-          <details className="demo-accounts">
-            <summary>Explore demo accounts</summary>
-            <div className="demo-heading"><p>Select an account to fill the sign-in form.</p></div>
-            <div className="demo-options">
-              {demoAccounts.map(({ label, email, Icon }) => (
-                <button
-                  key={email}
-                  className="demo-button"
-                  type="button"
-                  disabled={busy}
-                  aria-pressed={credentials.email === email && credentials.password === 'Password123!'}
-                  onClick={() => fillDemo(email)}
-                >
-                  <Icon size={15} aria-hidden="true" />{label}
-                </button>
-              ))}
-            </div>
-          </details>
-          <p className="auth-card-foot"><Shield size={14} aria-hidden="true" /> Your school data stays protected</p>
+          {demoAccounts.length > 0 && (
+            <details className="demo">
+              <summary>Use a demo account</summary>
+              <div>
+                {demoAccounts.map(({ label, email, password }) => (
+                  <button key={email} type="button" className="button button-quiet button-small" disabled={busy}
+                    aria-pressed={credentials.email === email} onClick={() => change({ email, password })}>{label}</button>
+                ))}
+              </div>
+            </details>
+          )}
         </section>
       </main>
-      <footer className="login-footer">© {new Date().getFullYear()} EduCore <span>MADE FOR THE SCHOOL DAY</span></footer>
     </div>
   );
 }

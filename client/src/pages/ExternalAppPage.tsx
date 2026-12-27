@@ -1,13 +1,15 @@
 import { useState, type FormEvent } from 'react';
-import { AlertCircle, KeyRound, Loader2, RefreshCw, UsersRound } from 'lucide-react';
+import { AlertCircle, RefreshCw, UsersRound } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { Brand } from '../components/Brand';
 import { useToast } from '../context/ToastContext';
 import { externalApi, getErrorMessage } from '../services/api';
+import { vars } from '../spaces/Stage';
 import type { ExternalRosterResponse } from '../types/contract';
+import { Empty, Field, Loading, showDemo } from '../ui';
 
-const demoKey = 'sk_live_demo_greenvalley_2026';
-const demoClasses = ['class-6a', 'class-6b'];
+const demoKey = showDemo ? 'sk_live_demo_greenvalley_2026' : '';
+const demoClasses = showDemo ? ['class-6a', 'class-6b'] : [];
 
 export function ExternalAppPage() {
   const { showToast } = useToast();
@@ -41,91 +43,53 @@ export function ExternalAppPage() {
   }
 
   return (
-    <div className="external-workspace">
-      <header className="external-top">
-        <div className="external-top-inner">
-          <Brand name="Rollcall" subtitle="External attendance simulator" />
-          <Link to="/" className="button button-secondary">EduCore portal</Link>
-        </div>
+    <div className="rollcall">
+      <header className="rollcall-top">
+        <Brand name="Rollcall" subtitle="External attendance simulator" />
+        <Link to="/" className="button button-quiet">EduCore</Link>
       </header>
 
-      <main className="workspace-main">
-        <header className="workspace-heading">
-          <h1>Class roster sync</h1>
-          <p>Pull the latest student roster from EduCore using a school-issued API key.</p>
-        </header>
+      <main className="rollcall-main">
+        <div className="page-head"><div><h1>Class roster</h1><p>This is how another app reads a roster from EduCore, using a key issued by the school.</p></div></div>
 
-        <div className="external-grid">
-          <section className="panel external-card" aria-labelledby="connection-title">
-            <div className="external-section-title">
-              <span className="icon-tile"><KeyRound size={19} aria-hidden="true" /></span>
-              <h2 id="connection-title">Connection settings</h2>
-            </div>
-            <form className="auth-form mt-5" onSubmit={refreshRoster}>
-              <div>
-                <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-                  <label className="field-label" htmlFor="roster-key">X-API-Key</label>
-                  <button className="text-link" type="button" disabled={loading} onClick={() => setApiKey(demoKey)}>Use demo key</button>
-                </div>
-                <input className="field" id="roster-key" type="password" required autoComplete="off"
-                  placeholder="Enter your API key" disabled={loading} value={apiKey} onChange={(event) => setApiKey(event.target.value)} />
-              </div>
-
-              <div>
-                <label className="field-label" htmlFor="roster-class">Class ID</label>
-                <input className="field" id="roster-class" required spellCheck={false}
-                  placeholder="e.g. class-6a" disabled={loading} value={classId} onChange={(event) => setClassId(event.target.value)} />
-                <div className="mt-2.5 flex flex-wrap gap-2">
-                  {demoClasses.map((id) => (
-                    <button key={id} className="demo-button font-mono" type="button" aria-pressed={classId === id}
-                      disabled={loading} onClick={() => setClassId(id)}>{id}</button>
-                  ))}
-                </div>
-              </div>
-
-              {error && <p className="inline-error" role="alert"><AlertCircle size={17} />{error}</p>}
-
-              <button className="button button-primary w-full" type="submit" disabled={loading}>
-                <RefreshCw size={17} className={loading ? 'animate-spin' : undefined} aria-hidden="true" />
-                {loading ? 'Refreshing roster…' : 'Refresh roster'}
+        <div className="split split-side">
+          <section className="panel panel-pad" aria-labelledby="connection-title">
+            <h2 id="connection-title">Connection</h2>
+            <form className="form-grid" style={{ marginTop: '1.2rem' }} onSubmit={refreshRoster}>
+              <Field label="API key" htmlFor="roster-key">
+                <input className="field" id="roster-key" type="password" required autoComplete="off" disabled={loading} value={apiKey} onChange={(event) => setApiKey(event.target.value)} />
+                {demoKey && <button className="text-link" type="button" style={{ marginTop: '.5rem' }} disabled={loading} onClick={() => setApiKey(demoKey)}>Use the demo key</button>}
+              </Field>
+              <Field label="Class ID" htmlFor="roster-class" hint="Shown in the school’s class list.">
+                <input className="field" id="roster-class" required spellCheck={false} disabled={loading} value={classId} onChange={(event) => setClassId(event.target.value)} />
+                {demoClasses.length > 0 && <div className="page-actions" style={{ marginTop: '.6rem' }}>{demoClasses.map((id) => (
+                  <button key={id} className="button button-quiet button-small" type="button" aria-pressed={classId === id} disabled={loading} onClick={() => setClassId(id)}>{id}</button>
+                ))}</div>}
+              </Field>
+              {error && <p className="notice notice-error" role="alert"><AlertCircle size={18} aria-hidden="true" />{error}</p>}
+              <button className="button button-primary" type="submit" disabled={loading}>
+                <RefreshCw size={18} className={loading ? 'animate-spin' : undefined} aria-hidden="true" />{loading ? 'Getting roster…' : 'Get roster'}
               </button>
             </form>
           </section>
 
-          <section className="panel roster-panel" aria-labelledby="roster-title" aria-busy={loading}>
-            <div className="roster-heading">
-              <div className="external-section-title">
-                <span className="icon-tile"><UsersRound size={19} aria-hidden="true" /></span>
-                <div>
-                  <h2 id="roster-title">{data?.className ?? 'Student roster'}</h2>
-                  {data && <p>{data.roster.length} {data.roster.length === 1 ? 'student' : 'students'}</p>}
-                </div>
-              </div>
-              {data && <time dateTime={data.syncedAt}>Synced {new Date(data.syncedAt).toLocaleString()}</time>}
-            </div>
-            {loading ? (
-              <div className="roster-empty" role="status"><Loader2 size={24} className="animate-spin" /><p>Fetching student roster…</p></div>
-            ) : data?.roster.length ? (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left">
-                  <thead><tr><th scope="col">Student</th><th scope="col">Admission number</th></tr></thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {data.roster.map((student) => (
-                      <tr key={student.studentId}>
-                        <td className="font-semibold">{student.firstName} {student.lastName}</td>
-                        <td className="font-mono font-medium text-muted">{student.admissionNumber}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            ) : (
-              <div className="roster-empty">
-                <UsersRound size={25} aria-hidden="true" />
-                <h3>{data ? 'No students in this class' : 'No roster loaded'}</h3>
-                <p>{data ? 'Refresh again after students are enrolled or transferred into this class.' : 'Enter your connection details to load a class roster.'}</p>
+          <section aria-labelledby="roster-title" aria-busy={loading}>
+            {data && !loading && (
+              <div className="list-row" style={{ marginBottom: '1rem' }}>
+                <h2 id="roster-title" style={{ fontSize: '1.6rem' }}>{data.className}</h2>
+                <span className="sub">{data.roster.length} {data.roster.length === 1 ? 'student' : 'students'}, synced {new Date(data.syncedAt).toLocaleString()}</span>
               </div>
             )}
+            {loading ? <Loading>Getting the roster…</Loading>
+              : data?.roster.length ? (
+                <ul className="roster" key={data.syncedAt}>{data.roster.map((student, i) => (
+                  <li key={student.studentId} style={vars({ '--i': Math.min(i, 24) })}>
+                    <span className="avatar" aria-hidden="true">{student.firstName[0]}{student.lastName[0]}</span>
+                    <span><strong>{student.firstName} {student.lastName}</strong><br /><span className="sub">{student.admissionNumber}</span></span>
+                  </li>
+                ))}</ul>
+              ) : data ? <Empty Icon={UsersRound} title="No students in this class">Get the roster again after students are placed in it.</Empty>
+              : <Empty Icon={UsersRound} title="No roster yet">Enter the key and class ID to get one.</Empty>}
           </section>
         </div>
       </main>

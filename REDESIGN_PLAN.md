@@ -1,6 +1,6 @@
 # EduCore redesign: "One school day"
 
-Implementation plan, 27 December 2026. No site code has changed yet. If you approve this plan it replaces the visual direction in `IMPLEMENTATION_PLAN.md` (First Bell); that file stays untouched.
+Implementation plan, 27 December 2026. **Built on the branch `redesign/one-school-day`, then changed at your request from the light campus to a realistic night design for the opening page, sign-in and dashboards.** It replaces the visual direction in `IMPLEMENTATION_PLAN.md` (First Bell). Two changes from the plan: the scroll timeline is written directly instead of using GSAP, so less code ships, and demo sign-ins appear only in local development unless `VITE_SHOW_DEMO=true` is set at build time.
 
 ## 1. The idea
 

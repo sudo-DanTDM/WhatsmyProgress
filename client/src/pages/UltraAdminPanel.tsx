@@ -1,23 +1,13 @@
-import { Dialog } from '../components/Dialog';
 import React, { useCallback, useEffect, useState } from 'react';
-import {
-  Building2,
-  CheckCircle2,
-  Loader2,
-  Mail,
-  MapPin,
-  PauseCircle,
-  PlayCircle,
-  Plus,
-  RefreshCw,
-  UserPlus,
-  Users,
-  X,
-} from 'lucide-react';
-import { IconTile, PortalShell } from '../components/PortalShell';
+import { Building2, CirclePause, CirclePlay, Loader2, School, UserPlus, Users } from 'lucide-react';
+import { PortalShell } from '../components/PortalShell';
 import { useToast } from '../context/ToastContext';
 import { getErrorMessage, ultraApi } from '../services/api';
+import { Skyline } from '../spaces/Skyline';
 import type { SchoolTenant, UserProfile } from '../types/contract';
+import { Empty, Field, Loading, Modal, PageHead, RefreshButton } from '../ui';
+
+const SECTIONS = [{ id: 'schools' as const, label: 'Schools', short: 'Schools', Icon: School }];
 
 export function UltraAdminPanel() {
   const { showToast } = useToast();
@@ -26,9 +16,7 @@ export function UltraAdminPanel() {
   const [loadingSchools, setLoadingSchools] = useState(true);
   const [updatingStatusId, setUpdatingStatusId] = useState<string | null>(null);
 
-  const [showRegistration, setShowRegistration] = useState(false);
-
-  // New school tenant form
+  // New school form
   const [name, setName] = useState('');
   const [code, setCode] = useState('');
   const [address, setAddress] = useState('');
@@ -52,7 +40,7 @@ export function UltraAdminPanel() {
       const res = await ultraApi.getSchools();
       setSchools(res.schools);
     } catch (err) {
-      showToast(getErrorMessage(err, 'Failed to load school tenants.'), 'error');
+      showToast(getErrorMessage(err, 'Failed to load schools.'), 'error');
     } finally {
       setLoadingSchools(false);
     }
@@ -77,9 +65,9 @@ export function UltraAdminPanel() {
       setCode('');
       setAddress('');
       setContactEmail('');
-      showToast(`School tenant "${res.school.name}" registered.`, 'success');
+      showToast(`${res.school.name} registered.`, 'success');
     } catch (err) {
-      showToast(getErrorMessage(err, 'Could not register school tenant.'), 'error');
+      showToast(getErrorMessage(err, 'Could not register school.'), 'error');
     } finally {
       setCreatingSchool(false);
     }
@@ -145,401 +133,80 @@ export function UltraAdminPanel() {
   };
 
   const activeCount = schools.filter((s) => s.status === 'ACTIVE').length;
-  const suspendedCount = schools.filter((s) => s.status === 'SUSPENDED').length;
 
   return (
-    <PortalShell>
-      <main className="workspace-main">
-        <header className="workspace-heading">
-          <h1>School tenants</h1>
-          <p>Register schools and manage access for school administrators.</p>
-        </header>
+    <PortalShell sections={SECTIONS} active="schools" onSelect={() => undefined}>
+      <PageHead title="Schools" actions={<RefreshButton busy={loadingSchools} onClick={() => void loadSchools()} />}>
+        Register schools and look after their administrators.
+      </PageHead>
 
-        <dl className="statistics" aria-label="School tenant counts" aria-busy={loadingSchools}>
-          <div className="stat"><dt>Total schools</dt><dd>{loadingSchools ? '—' : schools.length}</dd></div>
-          <div className="stat"><dt>Active</dt><dd>{loadingSchools ? '—' : activeCount}</dd></div>
-          <div className="stat"><dt>Suspended</dt><dd>{loadingSchools ? '—' : suspendedCount}</dd></div>
-        </dl>
+      <div className="stack">
+        {loadingSchools ? <Loading>Loading schools…</Loading>
+          : schools.length === 0 ? <Empty Icon={School} title="No schools yet">Register the first one below.</Empty>
+          : (
+            <>
+              <p className="counts"><span><b>{schools.length}</b>{schools.length === 1 ? 'school' : 'schools'}</span><span><b>{activeCount}</b>active</span><span><b>{schools.length - activeCount}</b>suspended</span></p>
+              <Skyline schools={schools} onOpen={(school) => void openAdminsModal(school)} />
+            </>
+          )}
 
-        <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
-          {/* Register New School Tenant Form */}
-          <section className="lg:col-span-4 lg:order-2">
-            <button type="button" className="button button-secondary mb-3 lg:hidden" aria-controls="tenant-registration"
-              aria-expanded={showRegistration} onClick={() => setShowRegistration(!showRegistration)}>
-              <Plus size={16} />{showRegistration ? 'Hide registration' : 'Register a school'}
-            </button>
-            <div id="tenant-registration" className={`panel p-6 ${showRegistration ? '' : 'hidden lg:block'}`}>
-              <div className="flex items-center gap-3.5 border-b border-slate-100 pb-4">
-                <IconTile
-                  size="sm"
-                  icon={<Plus className="h-5 w-5" />}
-                />
-                <div>
-                  <h2 className="font-sans text-lg font-semibold text-ink">
-                    Register School Tenant
-                  </h2>
-                  <p className="text-xs text-muted">
-                    Onboard a new institution to EduCore
-                  </p>
-                </div>
-              </div>
+        <div className="split split-side">
+          {schools.length > 0 && !loadingSchools ? (
+            <div className="table-wrap"><table className="table">
+              <thead><tr><th scope="col">School</th><th scope="col">Contact</th><th scope="col">Status</th><th><span className="sr-only">Actions</span></th></tr></thead>
+              <tbody>{schools.map((school) => {
+                const isActive = school.status === 'ACTIVE';
+                const isUpdating = updatingStatusId === school.id;
+                return (
+                  <tr key={school.id}>
+                    <td><strong>{school.name}</strong><small>{school.code}</small></td>
+                    <td>{school.contactEmail}<br /><small>{school.address}</small></td>
+                    <td><span className={`status ${isActive ? 'status-good' : 'status-off'}`}>{isActive ? 'Active' : 'Suspended'}</span></td>
+                    <td className="end">
+                      <div className="page-actions" style={{ justifyContent: 'flex-end' }}>
+                        <button type="button" className="button button-quiet button-small" onClick={() => void openAdminsModal(school)}><Users size={16} aria-hidden="true" />Admins</button>
+                        <button type="button" className="button button-quiet button-small" disabled={isUpdating} aria-label={`${isActive ? 'Suspend' : 'Activate'} ${school.name}`} onClick={() => void handleToggleStatus(school)}>
+                          {isUpdating ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : isActive ? <CirclePause size={16} aria-hidden="true" /> : <CirclePlay size={16} aria-hidden="true" />}
+                          {isActive ? 'Suspend' : 'Activate'}
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}</tbody>
+            </table></div>
+          ) : <span />}
 
-              <form onSubmit={handleCreateSchool} className="mt-5 space-y-4">
-                <div>
-                  <label htmlFor="school-name" className="field-label">
-                    School Name
-                  </label>
-                  <input
-                    id="school-name"
-                    type="text"
-                    required
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder="Green Valley Academy"
-                    className="field"
-                  />
-                </div>
-
-                <div>
-                  <label htmlFor="school-code" className="field-label">
-                    Tenant Code
-                  </label>
-                  <input
-                    id="school-code"
-                    type="text"
-                    required
-                    value={code}
-                    onChange={(e) => setCode(e.target.value)}
-                    placeholder="GVA-01"
-                    className="field uppercase"
-                  />
-                </div>
-
-                <div>
-                  <label htmlFor="school-email" className="field-label">
-                    Contact Email
-                  </label>
-                  <input
-                    id="school-email"
-                    type="email"
-                    required
-                    value={contactEmail}
-                    onChange={(e) => setContactEmail(e.target.value)}
-                    placeholder="office@greenvalley.edu"
-                    className="field"
-                  />
-                </div>
-
-                <div>
-                  <label htmlFor="school-address" className="field-label">
-                    Campus Address
-                  </label>
-                  <textarea
-                    id="school-address"
-                    required
-                    rows={3}
-                    value={address}
-                    onChange={(e) => setAddress(e.target.value)}
-                    placeholder="420 Oakridge Ave, Springfield"
-                    className="field resize-none"
-                  />
-                </div>
-
-                <button
-                  type="submit"
-                  disabled={creatingSchool}
-                  className="button button-primary w-full"
-                >
-                  {creatingSchool ? (
-                    <>
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                      <span>Provisioning Tenant...</span>
-                    </>
-                  ) : (
-                    <>
-                      <Building2 className="h-4 w-4" />
-                      <span>Create School Tenant</span>
-                    </>
-                  )}
-                </button>
-              </form>
-            </div>
-          </section>
-
-          {/* Schools Directory Table */}
-          <section className="lg:col-span-8">
-            <div className="panel overflow-hidden">
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-6 py-5">
-                <div>
-                  <h2 className="font-sans text-lg font-semibold text-ink">
-                    Schools Directory
-                  </h2>
-                  <p className="text-xs text-muted">
-                    Manage active tenants and assign School Administrators
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => void loadSchools()}
-                  disabled={loadingSchools}
-                  className="button button-secondary py-2 px-4 text-xs"
-                >
-                  <RefreshCw
-                    className={`h-3.5 w-3.5 ${loadingSchools ? 'animate-spin' : ''}`}
-                  />
-                  <span>Refresh</span>
-                </button>
-              </div>
-
-              {loadingSchools ? (
-                <div className="flex items-center justify-center gap-3 py-16 text-sm text-muted">
-                  <Loader2 className="h-5 w-5 animate-spin text-accent" />
-                  <span>Loading school tenants...</span>
-                </div>
-              ) : schools.length === 0 ? (
-                <div className="px-6 py-16 text-center">
-                  <Building2 className="mx-auto h-10 w-10 text-slate-300" />
-                  <p className="mt-3 font-sans text-sm font-semibold text-ink">
-                    No schools registered yet
-                  </p>
-                  <p className="mt-1 text-xs text-muted">
-                    Use the registration form on the left to onboard your first school.
-                  </p>
-                </div>
-              ) : (
-                <div className="overflow-x-auto">
-                  <table className="min-w-full divide-y divide-slate-100 text-left text-sm">
-                    <thead
-                      className="font-sans text-xs font-semibold uppercase tracking-wider table-head"
-                    >
-                      <tr>
-                        <th className="px-6 py-3.5">School</th>
-                        <th className="px-6 py-3.5">Contact &amp; Address</th>
-                        <th className="px-6 py-3.5">Status</th>
-                        <th className="px-6 py-3.5 text-right">Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100 bg-white">
-                      {schools.map((school) => {
-                        const isActive = school.status === 'ACTIVE';
-                        const isUpdating = updatingStatusId === school.id;
-
-                        return (
-                          <tr
-                            key={school.id}
-                            className="transition-colors hover:bg-accent-soft/25"
-                          >
-                            <td className="px-6 py-4">
-                              <p className="font-sans font-semibold text-ink">
-                                {school.name}
-                              </p>
-                              <span className="mt-1 inline-block rounded bg-accent-soft/70 px-2 py-0.5 font-mono text-xs font-medium text-ink">
-                                {school.code}
-                              </span>
-                            </td>
-                            <td className="px-6 py-4 text-xs text-muted">
-                              <div className="flex items-center gap-1.5">
-                                <Mail className="h-3.5 w-3.5 shrink-0 text-slate-400" />
-                                <span>{school.contactEmail}</span>
-                              </div>
-                              <div className="mt-1 flex items-start gap-1.5 text-muted">
-                                <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400" />
-                                <span>{school.address}</span>
-                              </div>
-                            </td>
-                            <td className="px-6 py-4">
-                              <span
-                                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-sans text-xs font-semibold ${
-                                  isActive
-                                    ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                                    : 'border-red-200 bg-red-50 text-red-700'
-                                }`}
-                              >
-                                <CheckCircle2 className="h-3.5 w-3.5" />
-                                {school.status}
-                              </span>
-                            </td>
-                            <td className="px-6 py-4 text-right">
-                              <div className="inline-flex flex-wrap items-center justify-end gap-2">
-                                <button
-                                  type="button"
-                                  disabled={isUpdating}
-                                  onClick={() => void handleToggleStatus(school)}
-                                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 font-sans text-xs font-semibold transition-colors ${
-                                    isActive
-                                      ? 'border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100'
-                                      : 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
-                                  }`}
-                                >
-                                  {isUpdating ? (
-                                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                                  ) : isActive ? (
-                                    <PauseCircle className="h-3.5 w-3.5" />
-                                  ) : (
-                                    <PlayCircle className="h-3.5 w-3.5" />
-                                  )}
-                                  <span>{isActive ? 'Suspend' : 'Activate'}</span>
-                                </button>
-
-                                <button
-                                  type="button"
-                                  onClick={() => void openAdminsModal(school)}
-                                  className="inline-flex items-center gap-1.5 rounded-full border border-accent/30 bg-accent-soft/80 px-3.5 py-1.5 font-sans text-xs font-semibold text-accent transition-colors hover:bg-accent hover:text-white"
-                                >
-                                  <Users className="h-3.5 w-3.5" />
-                                  <span>Manage School Admins</span>
-                                </button>
-                              </div>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </div>
+          <section className="panel panel-pad">
+            <h2>Register a school</h2>
+            <form className="form-grid" style={{ marginTop: '1.2rem' }} onSubmit={handleCreateSchool}>
+              <Field label="School name" htmlFor="school-name"><input id="school-name" className="field" required maxLength={150} placeholder="Green Valley Academy" value={name} onChange={(e) => setName(e.target.value)} /></Field>
+              <Field label="School code" htmlFor="school-code"><input id="school-code" className="field" required minLength={2} maxLength={32} placeholder="GVA-01" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} /></Field>
+              <Field label="Contact email" htmlFor="school-email"><input id="school-email" type="email" className="field" required placeholder="office@school.edu" value={contactEmail} onChange={(e) => setContactEmail(e.target.value)} /></Field>
+              <Field label="Address" htmlFor="school-address"><textarea id="school-address" className="field" required rows={2} maxLength={300} value={address} onChange={(e) => setAddress(e.target.value)} /></Field>
+              <div><button type="submit" className="button button-primary" disabled={creatingSchool}>
+                {creatingSchool ? <Loader2 size={18} className="animate-spin" aria-hidden="true" /> : <Building2 size={18} aria-hidden="true" />}{creatingSchool ? 'Registering…' : 'Register school'}
+              </button></div>
+            </form>
           </section>
         </div>
-      </main>
+      </div>
 
-      {/* Manage School Admins Modal */}
       {selectedSchool && (
-        <Dialog labelledBy="admin-dialog-title" busy={creatingAdmin} onClose={() => setSelectedSchool(null)}>
-          <div className="panel flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden">
-            <div className="flex items-center justify-between border-b border-slate-100 bg-canvas px-6 py-4">
-              <div>
-                <h3 id="admin-dialog-title" className="font-sans text-lg font-bold text-ink">
-                  School Admins &mdash; {selectedSchool.name}
-                </h3>
-                <p className="text-sm text-muted">
-                  School code {selectedSchool.code}
-                </p>
-              </div>
-              <button
-                type="button"
-                disabled={creatingAdmin} onClick={() => setSelectedSchool(null)}
-                className="rounded-full p-1.5 text-muted hover:bg-accent-soft hover:text-ink"
-                aria-label="Close modal"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            <div className="space-y-6 overflow-y-auto p-6">
-              {/* Create Admin Form */}
-              <form
-                onSubmit={handleCreateAdmin}
-                className="rounded-xl border border-slate-200/80 bg-accent-soft/35 p-5"
-              >
-                <h4 className="flex items-center gap-2 font-sans text-sm font-semibold text-ink">
-                  <UserPlus className="h-4 w-4 text-accent" />
-                  Add New School Administrator
-                </h4>
-                <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
-                  <div>
-                    <label htmlFor="admin-name" className="field-label">
-                      Full Name
-                    </label>
-                    <input
-                      id="admin-name"
-                      type="text"
-                      required
-                      value={adminName}
-                      onChange={(e) => setAdminName(e.target.value)}
-                      placeholder="Principal Elena Vance"
-                      className="field bg-white"
-                    />
-                  </div>
-                  <div>
-                    <label htmlFor="admin-email" className="field-label">
-                      Email
-                    </label>
-                    <input
-                      id="admin-email"
-                      type="email"
-                      required
-                      value={adminEmail}
-                      onChange={(e) => setAdminEmail(e.target.value)}
-                      placeholder="admin@school.edu"
-                      className="field bg-white"
-                    />
-                  </div>
-                  <div>
-                    <label htmlFor="admin-pass" className="field-label">
-                      Password
-                    </label>
-                    <input
-                      id="admin-pass"
-                      type="password"
-                      required
-                      minLength={6}
-                      value={adminPassword}
-                      onChange={(e) => setAdminPassword(e.target.value)}
-                      placeholder="Min 6 chars"
-                      className="field bg-white"
-                    />
-                  </div>
-                </div>
-                <div className="mt-4 flex justify-end">
-                  <button
-                    type="submit"
-                    disabled={creatingAdmin}
-                    className="button button-primary py-2 px-5 text-xs"
-                  >
-                    {creatingAdmin ? (
-                      <>
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                        <span>Creating...</span>
-                      </>
-                    ) : (
-                      <>
-                        <UserPlus className="h-3.5 w-3.5" />
-                        <span>Create School Admin</span>
-                      </>
-                    )}
-                  </button>
-                </div>
-              </form>
-
-              {/* Existing Admins List */}
-              <div>
-                <h4 className="font-sans text-sm font-semibold text-ink">
-                  Assigned Administrators ({admins.length})
-                </h4>
-                {loadingAdmins ? (
-                  <div className="flex items-center gap-2 py-8 text-sm text-muted">
-                    <Loader2 className="h-4 w-4 animate-spin text-accent" />
-                    <span>Loading administrators...</span>
-                  </div>
-                ) : admins.length === 0 ? (
-                  <p className="mt-3 rounded-lg border border-dashed border-slate-200 p-6 text-center text-xs text-muted">
-                    No administrators assigned to this school yet.
-                  </p>
-                ) : (
-                  <div className="mt-3 divide-y divide-slate-100 rounded-xl border border-slate-100">
-                    {admins.map((admin) => (
-                      <div
-                        key={admin.uid}
-                        className="flex items-center justify-between px-4 py-3"
-                      >
-                        <div>
-                          <p className="font-sans text-sm font-semibold text-ink">
-                            {admin.name}
-                          </p>
-                          <p className="text-xs text-muted">{admin.email}</p>
-                        </div>
-                        <span className="rounded-full border border-accent/30 bg-accent-soft px-2.5 py-1 font-sans text-[11px] font-semibold text-accent">
-                          School admin
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-        </Dialog>
+        <Modal id="admin-dialog-title" busy={creatingAdmin} onClose={() => setSelectedSchool(null)} title={selectedSchool.name} subtitle={`Administrators, school code ${selectedSchool.code}`}>
+          {loadingAdmins ? <p className="list-row" role="status" style={{ justifyContent: 'flex-start' }}><Loader2 size={18} className="animate-spin" aria-hidden="true" />Loading administrators…</p>
+            : admins.length === 0 ? <p className="sub">No administrators yet. Add the first one below.</p>
+            : <ul className="list">{admins.map((admin) => <li key={admin.uid}><strong>{admin.name}</strong><div className="sub">{admin.email}</div></li>)}</ul>}
+          <form className="decision form-grid two" style={{ marginTop: '1.2rem' }} onSubmit={handleCreateAdmin}>
+            <h3 className="wide" style={{ margin: 0 }}>Add an administrator</h3>
+            <Field wide label="Full name" htmlFor="admin-name"><input id="admin-name" className="field" required maxLength={120} value={adminName} onChange={(e) => setAdminName(e.target.value)} /></Field>
+            <Field label="Email" htmlFor="admin-email"><input id="admin-email" type="email" className="field" required autoComplete="off" value={adminEmail} onChange={(e) => setAdminEmail(e.target.value)} /></Field>
+            <Field label="Password" htmlFor="admin-pass" hint="At least 6 characters"><input id="admin-pass" type="password" className="field" required minLength={6} autoComplete="new-password" value={adminPassword} onChange={(e) => setAdminPassword(e.target.value)} /></Field>
+            <div className="wide"><button type="submit" className="button button-primary" style={{ margin: 0 }} disabled={creatingAdmin}>
+              {creatingAdmin ? <Loader2 size={18} className="animate-spin" aria-hidden="true" /> : <UserPlus size={18} aria-hidden="true" />}{creatingAdmin ? 'Adding…' : 'Add administrator'}
+            </button></div>
+          </form>
+        </Modal>
       )}
     </PortalShell>
   );

@@ -287,3 +287,22 @@ export const externalApi = {
       }
     ),
 };
+
+// -----------------------------------------------------------------------------
+// 7. Hidden game leaderboard (public, no personal data)
+// -----------------------------------------------------------------------------
+export interface GameScore { name: string; score: number; distance: number; you: boolean }
+
+export const gameApi = {
+  getScores: (playerId: string) =>
+    request<{ top: GameScore[] }>('/api/v1/public/game/scores', { headers: { 'X-Player-Id': playerId } }),
+
+  startRun: (playerId: string) =>
+    request<{ run: string }>('/api/v1/public/game/runs', { method: 'POST', body: JSON.stringify({ playerId }) }),
+
+  saveScore: (body: { run: string; playerId: string; name: string; distance: number; stars: number; close: number }) =>
+    request<{ score: number; best: number; rank: number; top: GameScore[] }>('/api/v1/public/game/scores', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+};

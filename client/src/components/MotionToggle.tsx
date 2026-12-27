@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useState } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useState } from 'react';
 import { Pause, Play } from 'lucide-react';
 
 const storageKey = 'educore.motion';
@@ -16,6 +16,9 @@ export interface MotionPreference {
   systemReduced: boolean;
   toggle: () => void;
 }
+
+export const MotionContext = createContext<MotionPreference>({ reduced: false, systemReduced: false, toggle: () => {} });
+export const useMotion = () => useContext(MotionContext);
 
 export function useMotionPreference(): MotionPreference {
   const [media] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)'));
@@ -54,7 +57,8 @@ export function useMotionPreference(): MotionPreference {
   return { reduced, systemReduced, toggle };
 }
 
-export function MotionToggle({ reduced, systemReduced, toggle }: MotionPreference) {
+export function MotionToggle() {
+  const { reduced, systemReduced, toggle } = useMotion();
   const Icon = reduced ? Play : Pause;
   return (
     <button

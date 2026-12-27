@@ -1,29 +1,14 @@
-import { Dialog } from '../components/Dialog';
 import React, { useCallback, useEffect, useState } from 'react';
+import { ArrowRightLeft, BookOpen, Building, Check, ClipboardList, Columns3, Copy, ExternalLink, FileText, Key, List, Loader2, UserPlus, Users } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import {
-  AlertTriangle,
-  ArrowRightLeft,
-  BookOpen,
-  Check,
-  CheckCircle2,
-  ClipboardList,
-  Copy,
-  ExternalLink,
-  FileText,
-  Key,
-  Loader2,
-  Plus,
-  RefreshCw,
-  UserPlus,
-  Users,
-  X,
-} from 'lucide-react';
-import { IconTile, PortalShell } from '../components/PortalShell';
+import { PortalShell, type Section } from '../components/PortalShell';
 import { StatusBadge } from '../components/StatusBadge';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { getErrorMessage, schoolApi } from '../services/api';
+import { Building as SchoolBuilding } from '../spaces/Building';
+import { Lanes } from '../spaces/Lanes';
+import { Empty, Field, genderLabel, Loading, longDate, Modal, PageHead, RefreshButton, useSection, ViewSwitch } from '../ui';
 import type {
   ApplicationStatus,
   EnrolmentApplication,
@@ -33,28 +18,29 @@ import type {
   UserProfile,
 } from '../types/contract';
 
-type PortalTab = 'admissions' | 'students' | 'classes' | 'apikeys';
+const TABS = ['admissions', 'students', 'classes', 'apikeys'] as const;
+type PortalTab = (typeof TABS)[number];
 
 const APPLICATION_FIELD_LABELS: Array<{
   key: keyof StudentApplicationData;
   label: string;
 }> = [
-  { key: 'studentFirstName', label: 'Student First Name' },
-  { key: 'studentLastName', label: 'Student Last Name' },
-  { key: 'dob', label: 'Date of Birth' },
+  { key: 'studentFirstName', label: 'First name' },
+  { key: 'studentLastName', label: 'Last name' },
+  { key: 'dob', label: 'Date of birth' },
   { key: 'gender', label: 'Gender' },
-  { key: 'gradeApplyingFor', label: 'Grade Applying For' },
-  { key: 'guardianName', label: 'Guardian Name' },
-  { key: 'guardianPhone', label: 'Guardian Phone' },
-  { key: 'address', label: 'Home Address' },
-  { key: 'previousSchool', label: 'Previous School' },
-  { key: 'documentUrl', label: 'Supporting Document' },
+  { key: 'gradeApplyingFor', label: 'Grade applying for' },
+  { key: 'guardianName', label: 'Guardian name' },
+  { key: 'guardianPhone', label: 'Guardian phone' },
+  { key: 'address', label: 'Home address' },
+  { key: 'previousSchool', label: 'Previous school' },
+  { key: 'documentUrl', label: 'Supporting document' },
 ];
 
 const STATUS_FILTERS: Array<{ value: ApplicationStatus | ''; label: string }> = [
   { value: '', label: 'All' },
   { value: 'SUBMITTED', label: 'Submitted' },
-  { value: 'CORRECTION_REQUESTED', label: 'Correction Requested' },
+  { value: 'CORRECTION_REQUESTED', label: 'Correction requested' },
   { value: 'RESUBMITTED', label: 'Resubmitted' },
   { value: 'APPROVED', label: 'Approved' },
   { value: 'REJECTED', label: 'Rejected' },
@@ -64,7 +50,7 @@ export function SchoolMgmtPortal() {
   const { user } = useAuth();
   const { showToast } = useToast();
 
-  const [activeTab, setActiveTab] = useState<PortalTab>('admissions');
+  const [activeTab, setActiveTab] = useSection<PortalTab>(TABS);
 
   // Shared Classes & Teachers data
   const [classes, setClasses] = useState<SchoolClass[]>([]);
@@ -83,6 +69,9 @@ export function SchoolMgmtPortal() {
   // Tab 2: Student directory
   const [students, setStudents] = useState<StudentRecord[]>([]);
   const [studentClassFilter, setStudentClassFilter] = useState('');
+  const [allStudents, setAllStudents] = useState<StudentRecord[] | null>(null);
+  const [queueView, setQueueView] = useState<'lanes' | 'list'>(() => (window.innerWidth < 720 ? 'list' : 'lanes'));
+  const [classView, setClassView] = useState<'building' | 'list'>('building');
   const [loadingStudents, setLoadingStudents] = useState(false);
   const [transferStudent, setTransferStudent] = useState<StudentRecord | null>(null);
   const [targetClassId, setTargetClassId] = useState('');
@@ -129,10 +118,10 @@ export function SchoolMgmtPortal() {
   }, [showToast]);
 
   const loadApplications = useCallback(
-    async (status: ApplicationStatus | '') => {
+    async () => {
       setLoadingApps(true);
       try {
-        const res = await schoolApi.getApplications(status);
+        const res = await schoolApi.getApplications();
         setApplications(res.applications);
       } catch (err) {
         showToast(getErrorMessage(err, 'Failed to load enrolment applications.'), 'error');
@@ -149,6 +138,7 @@ export function SchoolMgmtPortal() {
       try {
         const res = await schoolApi.getStudents(classId || undefined);
         setStudents(res.students);
+        if (!classId) setAllStudents(res.students);
       } catch (err) {
         showToast(getErrorMessage(err, 'Failed to load student directory.'), 'error');
       } finally {
@@ -163,13 +153,12 @@ export function SchoolMgmtPortal() {
   }, [loadClassesAndTeachers]);
 
   useEffect(() => {
-    void loadApplications(statusFilter);
-  }, [loadApplications, statusFilter]);
+    void loadApplications();
+  }, [loadApplications]);
 
   useEffect(() => {
-    if (activeTab === 'students') {
-      void loadStudents(studentClassFilter);
-    }
+    if (activeTab === 'students') void loadStudents(studentClassFilter);
+    if (activeTab === 'classes') void loadStudents('');
   }, [activeTab, loadStudents, studentClassFilter]);
 
   // Review Modal handlers
@@ -205,7 +194,7 @@ export function SchoolMgmtPortal() {
       });
       showToast(`Correction requested for ${reviewApp.referenceCode}.`, 'success');
       setReviewApp(null);
-      await loadApplications(statusFilter);
+      await loadApplications();
     } catch (err) {
       showToast(getErrorMessage(err, 'Failed to send correction request.'), 'error');
     } finally {
@@ -229,7 +218,7 @@ export function SchoolMgmtPortal() {
       );
       setReviewApp(null);
       await Promise.all([
-        loadApplications(statusFilter),
+        loadApplications(),
         loadStudents(studentClassFilter),
       ]);
     } catch (err) {
@@ -284,7 +273,7 @@ export function SchoolMgmtPortal() {
       setClassGrade('');
       setClassSection('');
       setClassTeacherId('');
-      showToast(`Class "${res.class.name}" created.`, 'success');
+      showToast(`${res.class.name} created.`, 'success');
       await loadClassesAndTeachers();
     } catch (err) {
       showToast(getErrorMessage(err, 'Failed to create class.'), 'error');
@@ -314,7 +303,7 @@ export function SchoolMgmtPortal() {
       setTeacherEmail('');
       setTeacherPassword('');
       setTeacherClassIds([]);
-      showToast(`Teacher "${res.teacher.name}" created.`, 'success');
+      showToast(`Teacher account created for ${res.teacher.name}.`, 'success');
       await loadClassesAndTeachers();
     } catch (err) {
       showToast(getErrorMessage(err, 'Failed to create teacher account.'), 'error');
@@ -351,873 +340,271 @@ export function SchoolMgmtPortal() {
     }
   };
 
-  const tabs: Array<{ id: PortalTab; label: string; Icon: typeof ClipboardList }> = [
-    { id: 'admissions', label: 'Admissions Queue', Icon: ClipboardList },
-    { id: 'students', label: 'Student Directory & Transfers', Icon: Users },
-    { id: 'classes', label: 'Classes & Teachers', Icon: BookOpen },
-    { id: 'apikeys', label: 'External App API Keys', Icon: Key },
+  const needsReview = applications.filter((a) => a.status === 'SUBMITTED' || a.status === 'RESUBMITTED').length;
+  const shownApps = statusFilter ? applications.filter((a) => a.status === statusFilter) : applications;
+  const sections: Section<PortalTab>[] = [
+    { id: 'admissions', label: 'Admissions', short: 'Admissions', Icon: ClipboardList, count: needsReview },
+    { id: 'students', label: 'Students', short: 'Students', Icon: Users },
+    { id: 'classes', label: 'Classes and teachers', short: 'Classes', Icon: BookOpen },
+    { id: 'apikeys', label: 'Connected apps', short: 'Apps', Icon: Key },
   ];
+  const openClass = (classId: string) => { setStudentClassFilter(classId); setActiveTab('students'); };
+  const classOptions = classes.map((cls) => <option key={cls.id} value={cls.id}>{cls.name} (Grade {cls.grade}-{cls.section})</option>);
 
   return (
-    <PortalShell>
-      <main className="workspace-main school-workspace">
-        <header className="workspace-heading">
-          <h1>{user?.schoolName || 'School management'}</h1>
-          <p>Review admissions, manage classes and staff, and connect external attendance apps.</p>
-        </header>
-
-        <label className="school-section-picker field-label">School management section
-          <select className="field mt-2" value={activeTab} onChange={(event) => setActiveTab(event.target.value as PortalTab)}>
-            {tabs.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
-          </select>
-        </label>
-        <nav className="workspace-tabs" aria-label="School management">
-          {tabs.map(({ id, label, Icon }) => (
-            <button key={id} type="button" onClick={() => setActiveTab(id)} aria-pressed={activeTab === id}>
-              <Icon className="h-4 w-4" aria-hidden="true" />
-              {label}
-            </button>
-          ))}
-        </nav>
-
-        {/* TAB 1: Admissions Queue */}
-        {activeTab === 'admissions' && (
-          <section className="panel overflow-hidden">
-            <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 px-6 py-5">
-              <div className="flex flex-wrap items-center gap-2">
-                {STATUS_FILTERS.map((filter) => (
-                  <button
-                    key={filter.label}
-                    type="button"
-                    aria-pressed={statusFilter === filter.value}
-                    onClick={() => setStatusFilter(filter.value)}
-                    className={`rounded-full px-3.5 py-1.5 font-sans text-xs font-medium transition-colors ${
-                      statusFilter === filter.value
-                        ? 'bg-accent text-white'
-                        : 'bg-canvas text-muted hover:text-accent'
-                    }`}
-                  >
-                    {filter.label}
-                  </button>
-                ))}
-              </div>
-              <button
-                type="button"
-                onClick={() => void loadApplications(statusFilter)}
-                disabled={loadingApps}
-                className="button button-secondary py-1.5 px-4 text-xs"
-              >
-                <RefreshCw className={`h-3.5 w-3.5 ${loadingApps ? 'animate-spin' : ''}`} />
-                <span>Refresh Queue</span>
-              </button>
-            </div>
-
-            {loadingApps ? (
-              <div className="flex items-center justify-center gap-3 py-16 text-sm text-muted">
-                <Loader2 className="h-5 w-5 animate-spin text-accent" />
-                <span>Loading enrolment applications...</span>
-              </div>
-            ) : applications.length === 0 ? (
-              <div className="px-6 py-16 text-center">
-                <ClipboardList className="mx-auto h-10 w-10 text-slate-300" />
-                <p className="mt-3 font-sans text-sm font-semibold text-ink">
-                  No applications match this filter
-                </p>
-              </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="min-w-full divide-y divide-canvas text-left text-sm">
-                  <thead
-                    className="font-sans text-xs font-semibold uppercase tracking-wider table-head"
-                  >
-                    <tr>
-                      <th className="px-6 py-3.5">Reference</th>
-                      <th className="px-6 py-3.5">Applicant</th>
-                      <th className="px-6 py-3.5">Grade</th>
-                      <th className="px-6 py-3.5">Guardian</th>
-                      <th className="px-6 py-3.5">Status</th>
-                      <th className="px-6 py-3.5 text-right">Action</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-canvas bg-white">
-                    {applications.map((app) => (
-                      <tr key={app.id} className="transition-colors hover:bg-canvas">
-                        <td className="px-6 py-4 font-mono text-xs font-semibold text-accent">
-                          {app.referenceCode}
-                        </td>
-                        <td className="px-6 py-4">
-                          <p className="font-sans font-semibold text-ink">
-                            {app.studentData.studentFirstName}{' '}
-                            {app.studentData.studentLastName}
-                          </p>
-                          <p className="text-xs text-muted">
-                            DOB: {app.studentData.dob} &bull; {app.studentData.gender}
-                          </p>
-                        </td>
-                        <td className="px-6 py-4 text-sm text-muted">
-                          {app.studentData.gradeApplyingFor}
-                        </td>
-                        <td className="px-6 py-4 text-xs text-muted">
-                          <p className="font-medium text-ink">
-                            {app.studentData.guardianName}
-                          </p>
-                          <p className="text-muted">{app.studentData.guardianPhone}</p>
-                        </td>
-                        <td className="px-6 py-4">
-                          <StatusBadge status={app.status} />
-                        </td>
-                        <td className="px-6 py-4 text-right">
-                          <button
-                            type="button"
-                            onClick={() => openReviewModal(app)}
-                            className="button button-secondary py-1.5 px-4 text-xs"
-                          >
-                            Review Application
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </section>
-        )}
-
-        {/* TAB 2: Student Directory & Transfers */}
-        {activeTab === 'students' && (
-          <section className="panel overflow-hidden">
-            <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 px-6 py-5">
-              <div className="flex items-center gap-3">
-                <label htmlFor="student-class-filter" className="field-label mb-0">
-                  Filter by Class
-                </label>
-                <select
-                  id="student-class-filter"
-                  value={studentClassFilter}
-                  onChange={(e) => setStudentClassFilter(e.target.value)}
-                  className="field w-56 py-2"
-                >
-                  <option value="">All Classes</option>
-                  {classes.map((cls) => (
-                    <option key={cls.id} value={cls.id}>
-                      {cls.name} (Grade {cls.grade}-{cls.section})
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => void loadStudents(studentClassFilter)}
-                disabled={loadingStudents}
-                className="button button-secondary py-1.5 px-4 text-xs"
-              >
-                <RefreshCw
-                  className={`h-3.5 w-3.5 ${loadingStudents ? 'animate-spin' : ''}`}
-                />
-                <span>Refresh Directory</span>
-              </button>
-            </div>
-
-            {loadingStudents ? (
-              <div className="flex items-center justify-center gap-3 py-16 text-sm text-muted">
-                <Loader2 className="h-5 w-5 animate-spin text-accent" />
-                <span>Loading student records...</span>
-              </div>
-            ) : students.length === 0 ? (
-              <div className="px-6 py-16 text-center">
-                <Users className="mx-auto h-10 w-10 text-slate-300" />
-                <p className="mt-3 font-sans text-sm font-semibold text-ink">
-                  No enrolled students found
-                </p>
-              </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="min-w-full divide-y divide-canvas text-left text-sm">
-                  <thead
-                    className="font-sans text-xs font-semibold uppercase tracking-wider table-head"
-                  >
-                    <tr>
-                      <th className="px-6 py-3.5">Admission #</th>
-                      <th className="px-6 py-3.5">Student Name</th>
-                      <th className="px-6 py-3.5">Class</th>
-                      <th className="px-6 py-3.5">Guardian</th>
-                      <th className="px-6 py-3.5">Status</th>
-                      <th className="px-6 py-3.5 text-right">Transfer</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-canvas bg-white">
-                    {students.map((student) => (
-                      <tr key={student.id} className="transition-colors hover:bg-canvas">
-                        <td className="px-6 py-4 font-mono text-xs font-semibold text-accent">
-                          {student.admissionNumber}
-                        </td>
-                        <td className="px-6 py-4">
-                          <p className="font-sans font-semibold text-ink">
-                            {student.firstName} {student.lastName}
-                          </p>
-                          <p className="text-xs text-muted">
-                            DOB: {student.dob} &bull; {student.gender}
-                          </p>
-                        </td>
-                        <td className="px-6 py-4">
-                          <span className="rounded-full bg-accent-soft px-3 py-1 font-sans text-xs font-semibold text-emerald-800">
-                            {student.currentClassName ?? student.currentClassId}
-                          </span>
-                        </td>
-                        <td className="px-6 py-4 text-xs text-muted">
-                          <p className="font-medium text-ink">
-                            {student.guardianName}
-                          </p>
-                          <p className="text-muted">{student.guardianPhone}</p>
-                        </td>
-                        <td className="px-6 py-4">
-                          <span
-                            className={`rounded-full px-2.5 py-1 font-sans text-xs font-semibold ${
-                              student.status === 'ACTIVE'
-                                ? 'bg-emerald-50 text-emerald-700'
-                                : 'bg-slate-100 text-slate-600'
-                            }`}
-                          >
-                            {student.status}
-                          </span>
-                        </td>
-                        <td className="px-6 py-4 text-right">
-                          <button
-                            type="button"
-                            onClick={() => openTransferModal(student)}
-                            className="inline-flex items-center gap-1.5 rounded-full border border-accent/30 bg-accent-soft px-3.5 py-1.5 font-sans text-xs font-semibold text-accent transition-colors hover:bg-accent hover:text-white"
-                          >
-                            <ArrowRightLeft className="h-3.5 w-3.5" />
-                            <span>Transfer Class</span>
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </section>
-        )}
-
-        {/* TAB 3: Classes & Teachers */}
-        {activeTab === 'classes' && (
-          <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
-            {/* Classes Column */}
-            <section className="space-y-6">
-              <div className="panel p-6">
-                <h2 className="flex items-center gap-2 font-sans text-lg font-semibold text-ink">
-                  <Plus className="h-5 w-5 text-accent" />
-                  Create New Class
-                </h2>
-                <form onSubmit={handleCreateClass} className="mt-4 space-y-4">
-                  <div>
-                    <label htmlFor="cls-name" className="field-label">
-                      Class Name
-                    </label>
-                    <input
-                      id="cls-name"
-                      type="text"
-                      required
-                      value={className}
-                      onChange={(e) => setClassName(e.target.value)}
-                      placeholder="Class 6A"
-                      className="field"
-                    />
-                  </div>
-                  <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <label htmlFor="cls-grade" className="field-label">
-                        Grade
-                      </label>
-                      <input
-                        id="cls-grade"
-                        type="text"
-                        required
-                        value={classGrade}
-                        onChange={(e) => setClassGrade(e.target.value)}
-                        placeholder="6"
-                        className="field"
-                      />
-                    </div>
-                    <div>
-                      <label htmlFor="cls-section" className="field-label">
-                        Section
-                      </label>
-                      <input
-                        id="cls-section"
-                        type="text"
-                        required
-                        value={classSection}
-                        onChange={(e) => setClassSection(e.target.value)}
-                        placeholder="A"
-                        className="field"
-                      />
-                    </div>
-                  </div>
-                  <div>
-                    <label htmlFor="cls-teacher" className="field-label">
-                      Homeroom Teacher (Optional)
-                    </label>
-                    <select
-                      id="cls-teacher"
-                      value={classTeacherId}
-                      onChange={(e) => setClassTeacherId(e.target.value)}
-                      className="field"
-                    >
-                      <option value="">Unassigned</option>
-                      {teachers.map((t) => (
-                        <option key={t.uid} value={t.uid}>
-                          {t.name} ({t.email})
-                        </option>
-                      ))}
+    <PortalShell sections={sections} active={activeTab} onSelect={setActiveTab}>
+      {activeTab === 'admissions' && (
+        <>
+          <PageHead title="Admissions" actions={<>
+            <ViewSwitch label="Admissions view" value={queueView} onChange={setQueueView}
+              options={[{ value: 'lanes', label: 'Lanes', Icon: Columns3 }, { value: 'list', label: 'List', Icon: List }]} />
+            <RefreshButton busy={loadingApps} onClick={() => void loadApplications()} />
+          </>}>
+            {loadingApps ? user?.schoolName ?? 'Your school' : needsReview === 0 ? 'Nothing is waiting for review.' : `${needsReview} ${needsReview === 1 ? 'application is' : 'applications are'} waiting for review.`}
+          </PageHead>
+          {loadingApps ? <Loading>Loading applications…</Loading>
+            : applications.length === 0 ? <Empty Icon={ClipboardList} title="No applications yet">Applications appear here when families send them.</Empty>
+            : queueView === 'lanes' ? <Lanes applications={applications} onOpen={openReviewModal} />
+            : (
+              <>
+                <div className="bar"><div className="grow">
+                  <Field label="Status" htmlFor="status-filter">
+                    <select id="status-filter" className="field" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as ApplicationStatus | '')}>
+                      {STATUS_FILTERS.map(({ value, label }) => <option key={label} value={value}>{label}</option>)}
                     </select>
-                  </div>
-                  <button
-                    type="submit"
-                    disabled={creatingClass}
-                    className="button button-primary w-full"
-                  >
-                    {creatingClass ? (
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                    ) : (
-                      <BookOpen className="h-4 w-4" />
-                    )}
-                    <span>{creatingClass ? 'Creating...' : 'Create Class'}</span>
-                  </button>
-                </form>
-              </div>
-
-              <div className="panel overflow-hidden">
-                <div className="flex items-center justify-between border-b border-slate-100 bg-canvas px-6 py-4">
-                  <h3 className="font-sans text-base font-semibold text-ink">
-                    School Classes ({classes.length})
-                  </h3>
-                  {loadingClassesTeachers && (
-                    <Loader2 className="h-4 w-4 animate-spin text-accent" />
-                  )}
-                </div>
-                <div className="divide-y divide-slate-100">
-                  {classes.length === 0 ? (
-                    <p className="p-6 text-center text-xs text-muted">
-                      No classes created yet.
-                    </p>
-                  ) : (
-                    classes.map((cls) => (
-                      <div
-                        key={cls.id}
-                        className="flex items-center justify-between px-6 py-3.5 hover:bg-canvas"
-                      >
-                        <div>
-                          <p className="font-sans text-sm font-semibold text-ink">
-                            {cls.name}
-                          </p>
-                          <p className="text-xs text-muted">
-                            Grade {cls.grade} &bull; Section {cls.section} &bull; ID:{' '}
-                            <span className="font-mono">{cls.id}</span>
-                          </p>
-                        </div>
-                        <span className="rounded-full border border-line bg-accent-soft px-3 py-1 text-xs font-medium text-accent">
-                          {cls.teacherName || 'Unassigned'}
-                        </span>
-                      </div>
-                    ))
-                  )}
-                </div>
-              </div>
-            </section>
-
-            {/* Teachers Column */}
-            <section className="space-y-6">
-              <div className="panel p-6">
-                <h2 className="flex items-center gap-2 font-sans text-lg font-semibold text-ink">
-                  <UserPlus className="h-5 w-5 text-accent" />
-                  Create Teacher Account
-                </h2>
-                <form onSubmit={handleCreateTeacher} className="mt-4 space-y-4">
-                  <div>
-                    <label htmlFor="tch-name" className="field-label">
-                      Teacher Name
-                    </label>
-                    <input
-                      id="tch-name"
-                      type="text"
-                      required
-                      value={teacherName}
-                      onChange={(e) => setTeacherName(e.target.value)}
-                      placeholder="Ms. Clara Chen"
-                      className="field"
-                    />
-                  </div>
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    <div>
-                      <label htmlFor="tch-email" className="field-label">
-                        Email
-                      </label>
-                      <input
-                        id="tch-email"
-                        type="email"
-                        required
-                        value={teacherEmail}
-                        onChange={(e) => setTeacherEmail(e.target.value)}
-                        placeholder="teacher@school.edu"
-                        className="field"
-                      />
-                    </div>
-                    <div>
-                      <label htmlFor="tch-pass" className="field-label">
-                        Password
-                      </label>
-                      <input
-                        id="tch-pass"
-                        type="password"
-                        required
-                        minLength={6}
-                        value={teacherPassword}
-                        onChange={(e) => setTeacherPassword(e.target.value)}
-                        placeholder="Min 6 chars"
-                        className="field"
-                      />
-                    </div>
-                  </div>
-
-                  <div>
-                    <span className="field-label">Assigned Classes (Multi-select)</span>
-                    {classes.length === 0 ? (
-                      <p className="text-xs text-muted">
-                        Create classes first to assign them to teachers.
-                      </p>
-                    ) : (
-                      <div className="mt-2 grid grid-cols-2 gap-2">
-                        {classes.map((cls) => {
-                          const checked = teacherClassIds.includes(cls.id);
-                          return (
-                            <label
-                              key={cls.id}
-                              className={`flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium transition-colors ${
-                                checked
-                                  ? 'border-accent bg-accent-soft/60 text-emerald-900'
-                                  : 'border-slate-200 bg-field text-ink'
-                              }`}
-                            >
-                              <input
-                                type="checkbox"
-                                checked={checked}
-                                onChange={() => toggleTeacherClass(cls.id)}
-                                className="rounded text-accent focus:ring-accent"
-                              />
-                              <span>{cls.name}</span>
-                            </label>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
-
-                  <button
-                    type="submit"
-                    disabled={creatingTeacher}
-                    className="button button-primary w-full"
-                  >
-                    {creatingTeacher ? (
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                    ) : (
-                      <UserPlus className="h-4 w-4" />
-                    )}
-                    <span>{creatingTeacher ? 'Creating...' : 'Create Teacher'}</span>
-                  </button>
-                </form>
-              </div>
-
-              <div className="panel overflow-hidden">
-                <div className="border-b border-slate-100 bg-canvas px-6 py-4">
-                  <h3 className="font-sans text-base font-semibold text-ink">
-                    Faculty Roster ({teachers.length})
-                  </h3>
-                </div>
-                <div className="divide-y divide-slate-100">
-                  {teachers.length === 0 ? (
-                    <p className="p-6 text-center text-xs text-muted">
-                      No teachers registered yet.
-                    </p>
-                  ) : (
-                    teachers.map((teacher) => (
-                      <div key={teacher.uid} className="px-6 py-3.5 hover:bg-canvas">
-                        <div className="flex items-center justify-between">
-                          <p className="font-sans text-sm font-semibold text-ink">
-                            {teacher.name}
-                          </p>
-                          <span className="text-xs text-muted">{teacher.email}</span>
-                        </div>
-                        <div className="mt-2 flex flex-wrap gap-1.5">
-                          {(teacher.assignedClassIds ?? []).length === 0 ? (
-                            <span className="text-xs text-muted">No classes assigned</span>
-                          ) : (
-                            (teacher.assignedClassIds ?? []).map((cid) => {
-                              const cls = classes.find((c) => c.id === cid);
-                              return (
-                                <span
-                                  key={cid}
-                                  className="rounded-full bg-accent-soft px-2.5 py-0.5 font-sans text-[11px] font-semibold text-emerald-800"
-                                >
-                                  {cls ? cls.name : cid}
-                                </span>
-                              );
-                            })
-                          )}
-                        </div>
-                      </div>
-                    ))
-                  )}
-                </div>
-              </div>
-            </section>
-          </div>
-        )}
-
-        {/* TAB 4: External App API Keys */}
-        {activeTab === 'apikeys' && (
-          <section className="mx-auto max-w-2xl">
-            <div className="panel p-6 sm:p-8">
-              <div className="flex items-center gap-3.5 border-b border-slate-100 pb-4">
-                <IconTile
-                  size="sm"
-                  icon={<Key className="h-5 w-5" />}
-                />
-                <div>
-                  <h2 className="font-sans text-lg font-semibold text-ink">
-                    External App API Keys
-                  </h2>
-                  <p className="text-xs text-muted">
-                    Issue read-only <code className="font-mono">X-API-Key</code> credentials
-                    for third-party attendance or bus tracking apps.
-                  </p>
-                </div>
-              </div>
-
-              <form onSubmit={handleGenerateApiKey} className="mt-6 space-y-4">
-                <div>
-                  <label htmlFor="app-name" className="field-label">
-                    External Application Name
-                  </label>
-                  <input
-                    id="app-name"
-                    type="text"
-                    required
-                    value={appName}
-                    onChange={(e) => setAppName(e.target.value)}
-                    placeholder="Smart Attendance Kiosk"
-                    className="field"
-                  />
-                </div>
-                <button
-                  type="submit"
-                  disabled={creatingKey}
-                  className="button button-primary"
-                >
-                  {creatingKey ? (
-                    <>
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                      <span>Generating Key...</span>
-                    </>
-                  ) : (
-                    <>
-                      <Key className="h-4 w-4" />
-                      <span>Generate X-API-Key</span>
-                    </>
-                  )}
-                </button>
-              </form>
-
-              {generatedKey && (
-                <div className="mt-6 rounded-xl border border-amber-300 bg-amber-50 p-5">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-center gap-2 text-amber-900">
-                      <AlertTriangle className="h-5 w-5 shrink-0 text-amber-600" />
-                      <h3 className="font-sans text-sm font-semibold">
-                        Copy Your API Key Now ({generatedKey.appName})
-                      </h3>
-                    </div>
-                    <span className="font-mono text-[11px] text-amber-800">
-                      ID: {generatedKey.id}
-                    </span>
-                  </div>
-                  <p className="mt-1 text-xs text-amber-800">
-                    For security, this raw key is shown only once. Store it safely or test it
-                    in the External Attendance App Simulator.
-                  </p>
-
-                  <div className="mt-3 flex items-center gap-2 rounded-lg border border-amber-200 bg-white p-3">
-                    <code className="flex-1 break-all font-mono text-xs font-semibold text-ink">
-                      {generatedKey.apiKey}
-                    </code>
-                    <button
-                      type="button"
-                      onClick={() => void handleCopyKey()}
-                      className="inline-flex items-center gap-1.5 rounded-full bg-accent px-3 py-1.5 font-sans text-xs font-semibold text-white transition-colors hover:bg-accent"
-                    >
-                      {copiedKey ? (
-                        <>
-                          <Check className="h-3.5 w-3.5" />
-                          <span>Copied</span>
-                        </>
-                      ) : (
-                        <>
-                          <Copy className="h-3.5 w-3.5" />
-                          <span>Copy</span>
-                        </>
-                      )}
-                    </button>
-                  </div>
-
-                  <div className="mt-3 flex justify-end">
-                    <Link
-                      to="/external-attendance"
-                      className="inline-flex items-center gap-1.5 font-sans text-xs font-semibold text-accent hover:underline"
-                    >
-                      <span>Test in External Attendance Simulator</span>
-                      <ExternalLink className="h-3.5 w-3.5" />
-                    </Link>
-                  </div>
-                </div>
-              )}
-            </div>
-          </section>
-        )}
-      </main>
-
-      {/* Application Review Modal */}
-      {reviewApp && (
-        <Dialog labelledBy="review-dialog-title" busy={submittingReview} onClose={() => setReviewApp(null)}>
-          <div className="panel flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden">
-            <div className="flex items-center justify-between border-b border-line bg-canvas px-6 py-4">
-              <div className="flex flex-wrap items-center gap-3">
-                <h3 id="review-dialog-title" className="font-sans text-lg font-semibold text-ink">
-                  Review Application: {reviewApp.referenceCode}
-                </h3>
-                <StatusBadge status={reviewApp.status} />
-              </div>
-              <button
-                type="button"
-                disabled={submittingReview} onClick={() => setReviewApp(null)}
-                className="rounded-full p-1.5 text-slate-400 hover:bg-white hover:text-ink"
-                aria-label="Close review modal"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            <div className="space-y-6 overflow-y-auto p-6">
-              <div>
-                <p className="text-xs text-muted">
-                  Check the box beside any field that needs parent correction before
-                  clicking <strong>Request Correction</strong>, or assign a class below to{' '}
-                  <strong>Approve &amp; Enrol Student</strong>.
-                </p>
-
-                <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  {APPLICATION_FIELD_LABELS.map(({ key, label }) => {
-                    const value = reviewApp.studentData[key];
-                    const isFlagged = flaggedFields.includes(key);
-
-                    return (
-                      <div
-                        key={key}
-                        className={`rounded-xl border p-3.5 transition-colors ${
-                          isFlagged
-                            ? 'border-amber-300 bg-amber-50/70'
-                            : 'border-slate-200/80 bg-canvas'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-sans text-[11px] font-semibold uppercase tracking-wider text-muted">
-                            {label}
-                          </span>
-                          <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-medium text-amber-800">
-                            <input
-                              type="checkbox"
-                              checked={isFlagged}
-                              onChange={() => toggleFlaggedField(key)}
-                              className="rounded border-amber-400 text-amber-600 focus:ring-amber-500"
-                            />
-                            <span>Flag</span>
-                          </label>
-                        </div>
-
-                        {key === 'documentUrl' ? (
-                          value ? (
-                            <a
-                              href={value}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="mt-1.5 inline-flex items-center gap-1.5 text-sm font-medium text-accent hover:underline"
-                            >
-                              <FileText className="h-4 w-4" />
-                              <span>View Uploaded Document</span>
-                              <ExternalLink className="h-3.5 w-3.5" />
-                            </a>
-                          ) : (
-                            <p className="mt-1.5 text-sm text-slate-400">
-                              No document uploaded
-                            </p>
-                          )
-                        ) : (
-                          <p className="mt-1 text-sm font-medium text-ink">
-                            {value || '—'}
-                          </p>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Action Split: Request Correction vs Approve */}
-              <div className="grid grid-cols-1 gap-5 border-t border-slate-100 pt-5 md:grid-cols-2">
-                <div className="space-y-3 rounded-xl border border-amber-200 bg-amber-50/40 p-4">
-                  <h4 className="flex items-center gap-2 font-sans text-sm font-semibold text-amber-900">
-                    <AlertTriangle className="h-4 w-4 text-amber-600" />
-                    Request Correction ({flaggedFields.length} flagged)
-                  </h4>
-                  <textarea
-                    rows={3}
-                    value={adminNotes}
-                    onChange={(e) => setAdminNotes(e.target.value)}
-                    placeholder="Explain what the parent must update..."
-                    className="field resize-none bg-white"
-                  />
-                  <button
-                    type="button"
-                    disabled={submittingReview || reviewApp.status === 'APPROVED'}
-                    onClick={() => void handleRequestCorrection()}
-                    className="w-full rounded-full border border-amber-300 bg-amber-500 px-4 py-2.5 font-sans text-xs font-semibold text-white transition-colors hover:bg-amber-600 disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    {submittingReview ? 'Submitting...' : 'Request Correction'}
-                  </button>
-                </div>
-
-                <div className="space-y-3 rounded-xl border border-emerald-200 bg-accent-soft/45 p-4">
-                  <h4 className="flex items-center gap-2 font-sans text-sm font-semibold text-emerald-900">
-                    <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-                    Approve &amp; Enrol Student
-                  </h4>
-                  <div>
-                    <label htmlFor="approve-class-select" className="field-label">
-                      Assign Target Class
-                    </label>
-                    <select
-                      id="approve-class-select"
-                      value={approveClassId}
-                      onChange={(e) => setApproveClassId(e.target.value)}
-                      className="field bg-white"
-                    >
-                      {classes.length === 0 && <option value="">No classes available</option>}
-                      {classes.map((cls) => (
-                        <option key={cls.id} value={cls.id}>
-                          {cls.name} (Grade {cls.grade}-{cls.section})
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <button
-                    type="button"
-                    disabled={
-                      submittingReview ||
-                      !approveClassId ||
-                      reviewApp.status === 'APPROVED'
-                    }
-                    onClick={() => void handleApproveApplication()}
-                    className="button button-primary w-full text-xs"
-                  >
-                    {submittingReview ? 'Processing...' : 'Approve & Enrol Student'}
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
-        </Dialog>
+                  </Field>
+                </div></div>
+                {shownApps.length === 0 ? <Empty Icon={ClipboardList} title="No applications with this status" /> : (
+                  <div className="table-wrap"><table className="table">
+                    <thead><tr><th scope="col">Applicant</th><th scope="col">Reference</th><th scope="col">Grade</th><th scope="col">Guardian</th><th scope="col">Status</th><th><span className="sr-only">Action</span></th></tr></thead>
+                    <tbody>{shownApps.map((app) => (
+                      <tr key={app.id}>
+                        <td><strong>{app.studentData.studentFirstName} {app.studentData.studentLastName}</strong><small>Born {longDate(app.studentData.dob)}</small></td>
+                        <td>{app.referenceCode}</td>
+                        <td>{app.studentData.gradeApplyingFor}</td>
+                        <td>{app.studentData.guardianName}<br /><small>{app.studentData.guardianPhone}</small></td>
+                        <td><StatusBadge status={app.status} /></td>
+                        <td className="end"><button type="button" className="button button-quiet button-small" onClick={() => openReviewModal(app)}>Review</button></td>
+                      </tr>
+                    ))}</tbody>
+                  </table></div>
+                )}
+              </>
+            )}
+        </>
       )}
 
-      {/* Transfer Class Modal */}
+      {activeTab === 'students' && (
+        <>
+          <PageHead title="Students">Find a student’s record or move them to another class.</PageHead>
+          <div className="bar">
+            <div className="grow">
+              <Field label="Class" htmlFor="student-class-filter">
+                <select id="student-class-filter" className="field" value={studentClassFilter} onChange={(e) => setStudentClassFilter(e.target.value)}>
+                  <option value="">All classes</option>{classOptions}
+                </select>
+              </Field>
+            </div>
+            <RefreshButton busy={loadingStudents} onClick={() => void loadStudents(studentClassFilter)} />
+          </div>
+          {loadingStudents ? <Loading>Loading student records…</Loading>
+            : students.length === 0 ? <Empty Icon={Users} title="No students here yet">Approve an application to enrol a student.</Empty>
+            : (
+              <div className="table-wrap"><table className="table">
+                <thead><tr><th scope="col">Student</th><th scope="col">Admission number</th><th scope="col">Class</th><th scope="col">Guardian</th><th scope="col">Status</th><th><span className="sr-only">Action</span></th></tr></thead>
+                <tbody>{students.map((student) => (
+                  <tr key={student.id}>
+                    <td><strong>{student.firstName} {student.lastName}</strong><small>Born {longDate(student.dob)}, {genderLabel[student.gender].toLowerCase()}</small></td>
+                    <td>{student.admissionNumber}</td>
+                    <td><span className="tag">{student.currentClassName ?? student.currentClassId}</span></td>
+                    <td>{student.guardianName}<br /><small>{student.guardianPhone}</small></td>
+                    <td><span className={`status ${student.status === 'ACTIVE' ? 'status-good' : 'status-off'}`}>{student.status === 'ACTIVE' ? 'Active' : 'Transferred out'}</span></td>
+                    <td className="end"><button type="button" className="button button-quiet button-small" onClick={() => openTransferModal(student)}><ArrowRightLeft size={16} aria-hidden="true" />Transfer</button></td>
+                  </tr>
+                ))}</tbody>
+              </table></div>
+            )}
+        </>
+      )}
+
+      {activeTab === 'classes' && (
+        <>
+          <PageHead title="Classes and teachers" actions={
+            <ViewSwitch label="Classes view" value={classView} onChange={setClassView}
+              options={[{ value: 'building', label: 'Building', Icon: Building }, { value: 'list', label: 'List', Icon: List }]} />
+          }>Each floor is a grade. Open a room to see who is in it.</PageHead>
+          <div className="stack">
+            {loadingClassesTeachers && classes.length === 0 ? <Loading>Loading classes…</Loading>
+              : classes.length === 0 ? <Empty Icon={BookOpen} title="No classes yet">Create your first class below.</Empty>
+              : classView === 'building' ? <SchoolBuilding classes={classes} students={allStudents} onOpen={openClass} />
+              : (
+                <div className="table-wrap"><table className="table">
+                  <thead><tr><th scope="col">Class</th><th scope="col">Grade and section</th><th scope="col">Class ID</th><th scope="col">Teacher</th><th><span className="sr-only">Action</span></th></tr></thead>
+                  <tbody>{classes.map((cls) => (
+                    <tr key={cls.id}>
+                      <td><strong>{cls.name}</strong></td><td>Grade {cls.grade}, section {cls.section}</td><td><code>{cls.id}</code></td><td>{cls.teacherName || 'No teacher yet'}</td>
+                      <td className="end"><button type="button" className="button button-quiet button-small" onClick={() => openClass(cls.id)}>See students</button></td>
+                    </tr>
+                  ))}</tbody>
+                </table></div>
+              )}
+
+            <div className="split">
+              <section className="panel panel-pad">
+                <h2>Create a class</h2>
+                <form className="form-grid two" style={{ marginTop: '1.2rem' }} onSubmit={handleCreateClass}>
+                  <Field wide label="Class name" htmlFor="cls-name"><input id="cls-name" className="field" required maxLength={80} placeholder="Class 6A" value={className} onChange={(e) => setClassName(e.target.value)} /></Field>
+                  <Field label="Grade" htmlFor="cls-grade"><input id="cls-grade" className="field" required maxLength={30} placeholder="6" value={classGrade} onChange={(e) => setClassGrade(e.target.value)} /></Field>
+                  <Field label="Section" htmlFor="cls-section"><input id="cls-section" className="field" required maxLength={30} placeholder="A" value={classSection} onChange={(e) => setClassSection(e.target.value)} /></Field>
+                  <Field wide label="Homeroom teacher (optional)" htmlFor="cls-teacher">
+                    <select id="cls-teacher" className="field" value={classTeacherId} onChange={(e) => setClassTeacherId(e.target.value)}>
+                      <option value="">Choose later</option>
+                      {teachers.map((t) => <option key={t.uid} value={t.uid}>{t.name} ({t.email})</option>)}
+                    </select>
+                  </Field>
+                  <div className="wide"><button type="submit" className="button button-primary" disabled={creatingClass}>
+                    {creatingClass ? <Loader2 size={18} className="animate-spin" aria-hidden="true" /> : <BookOpen size={18} aria-hidden="true" />}{creatingClass ? 'Creating…' : 'Create class'}
+                  </button></div>
+                </form>
+              </section>
+
+              <section className="panel panel-pad">
+                <h2>Create a teacher account</h2>
+                <form className="form-grid two" style={{ marginTop: '1.2rem' }} onSubmit={handleCreateTeacher}>
+                  <Field wide label="Full name" htmlFor="tch-name"><input id="tch-name" className="field" required maxLength={120} placeholder="Clara Chen" value={teacherName} onChange={(e) => setTeacherName(e.target.value)} /></Field>
+                  <Field label="Email" htmlFor="tch-email"><input id="tch-email" type="email" className="field" required autoComplete="off" placeholder="teacher@school.edu" value={teacherEmail} onChange={(e) => setTeacherEmail(e.target.value)} /></Field>
+                  <Field label="Password" htmlFor="tch-pass" hint="At least 6 characters"><input id="tch-pass" type="password" className="field" required minLength={6} autoComplete="new-password" value={teacherPassword} onChange={(e) => setTeacherPassword(e.target.value)} /></Field>
+                  <fieldset className="wide">
+                    <legend className="field-label">Classes they teach</legend>
+                    {classes.length === 0 ? <p className="sub">Create a class first, then assign it here.</p> : (
+                      <div className="choices">{classes.map((cls) => (
+                        <label key={cls.id} className="choice"><input type="checkbox" checked={teacherClassIds.includes(cls.id)} onChange={() => toggleTeacherClass(cls.id)} />{cls.name}</label>
+                      ))}</div>
+                    )}
+                  </fieldset>
+                  <div className="wide"><button type="submit" className="button button-primary" disabled={creatingTeacher}>
+                    {creatingTeacher ? <Loader2 size={18} className="animate-spin" aria-hidden="true" /> : <UserPlus size={18} aria-hidden="true" />}{creatingTeacher ? 'Creating…' : 'Create teacher'}
+                  </button></div>
+                </form>
+              </section>
+            </div>
+
+            <section className="panel panel-pad">
+              <h2>Teachers ({teachers.length})</h2>
+              {teachers.length === 0 ? <p className="panel-intro">No teachers yet.</p> : (
+                <ul className="list" style={{ marginTop: '.6rem' }}>{teachers.map((teacher) => (
+                  <li key={teacher.uid} className="list-row">
+                    <div><strong>{teacher.name}</strong><div className="sub">{teacher.email}</div></div>
+                    <div className="tags">
+                      {(teacher.assignedClassIds ?? []).length === 0 ? <span className="sub">No classes assigned</span>
+                        : (teacher.assignedClassIds ?? []).map((cid) => <span key={cid} className="tag">{classes.find((c) => c.id === cid)?.name ?? cid}</span>)}
+                    </div>
+                  </li>
+                ))}</ul>
+              )}
+            </section>
+          </div>
+        </>
+      )}
+
+      {activeTab === 'apikeys' && (
+        <>
+          <PageHead title="Connected apps">Give an attendance or transport app a read-only key to your class rosters.</PageHead>
+          <div className="split">
+            <section className="panel panel-pad">
+              <h2>Create a key</h2>
+              <p className="panel-intro">Use one key per app, named after the app that will use it.</p>
+              <form className="form-grid" onSubmit={handleGenerateApiKey}>
+                <Field label="App name" htmlFor="app-name"><input id="app-name" className="field" required maxLength={100} placeholder="Attendance kiosk" value={appName} onChange={(e) => setAppName(e.target.value)} /></Field>
+                <div><button type="submit" className="button button-primary" disabled={creatingKey}>
+                  {creatingKey ? <Loader2 size={18} className="animate-spin" aria-hidden="true" /> : <Key size={18} aria-hidden="true" />}{creatingKey ? 'Creating…' : 'Create key'}
+                </button></div>
+              </form>
+            </section>
+            {generatedKey && (
+              <section className="panel panel-pad" aria-live="polite">
+                <h2>Key for {generatedKey.appName}</h2>
+                <p className="notice notice-warn" style={{ marginTop: '1rem' }}>Copy this key now. It is shown only once.</p>
+                <div className="key">
+                  <code>{generatedKey.apiKey}</code>
+                  <button type="button" className="button button-quiet button-small" onClick={() => void handleCopyKey()}>
+                    {copiedKey ? <Check size={16} aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}{copiedKey ? 'Copied' : 'Copy'}
+                  </button>
+                </div>
+                <p className="sub">Key ID: {generatedKey.id}</p>
+                <Link to="/external-attendance" className="text-link">Test it in Rollcall</Link>
+              </section>
+            )}
+          </div>
+        </>
+      )}
+
+      {reviewApp && (
+        <Modal wide id="review-dialog-title" busy={submittingReview} onClose={() => setReviewApp(null)}
+          title={`${reviewApp.studentData.studentFirstName} ${reviewApp.studentData.studentLastName}`}
+          subtitle={<><span>{reviewApp.referenceCode}</span><StatusBadge status={reviewApp.status} /></>}>
+          <div className="review">
+            <ul className="facts">
+              {APPLICATION_FIELD_LABELS.map(({ key, label }) => {
+                const value = reviewApp.studentData[key];
+                return (
+                  <li key={key} className={flaggedFields.includes(key) ? 'is-flagged' : undefined}>
+                    <div>
+                      <span className="sub">{label}</span>
+                      {key === 'documentUrl'
+                        ? value ? <a className="text-link" href={value} target="_blank" rel="noopener noreferrer"><FileText size={16} className="inline" aria-hidden="true" /> View document <ExternalLink size={14} className="inline" aria-hidden="true" /></a> : 'None uploaded'
+                        : <strong>{!value ? 'Not given' : key === 'dob' ? longDate(value) : key === 'gender' ? genderLabel[reviewApp.studentData.gender] : value}</strong>}
+                    </div>
+                    {reviewApp.status !== 'APPROVED' && (
+                      <label><input type="checkbox" checked={flaggedFields.includes(key)} onChange={() => toggleFlaggedField(key)} aria-label={`Flag ${label.toLowerCase()}`} />Flag</label>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+            {reviewApp.status === 'APPROVED' ? (
+              <div className="decision"><h3>Approved and enrolled</h3><p>This student now has a record in the Students section.</p></div>
+            ) : (
+              <div className="stack" style={{ alignContent: 'start' }}>
+                <section className="decision">
+                  <h3>Approve and enrol</h3>
+                  <Field label="Place in class" htmlFor="approve-class-select">
+                    <select id="approve-class-select" className="field" value={approveClassId} onChange={(e) => setApproveClassId(e.target.value)}>
+                      {classes.length === 0 && <option value="">No classes available</option>}{classOptions}
+                    </select>
+                  </Field>
+                  <button type="button" className="button button-primary" disabled={submittingReview || !approveClassId} onClick={() => void handleApproveApplication()}>
+                    {submittingReview && <Loader2 size={18} className="animate-spin" aria-hidden="true" />}Approve and enrol
+                  </button>
+                </section>
+                <section className="decision">
+                  <h3>Request a correction</h3>
+                  <Field label="What should the family change?" htmlFor="review-notes" hint={flaggedFields.length ? `${flaggedFields.length} flagged` : 'Flag at least one field in the list.'}>
+                    <textarea id="review-notes" rows={3} maxLength={1000} className="field" value={adminNotes} onChange={(e) => setAdminNotes(e.target.value)} />
+                  </Field>
+                  <button type="button" className="button button-warn" disabled={submittingReview} onClick={() => void handleRequestCorrection()}>Request correction</button>
+                </section>
+              </div>
+            )}
+          </div>
+        </Modal>
+      )}
+
       {transferStudent && (
-        <Dialog labelledBy="transfer-dialog-title" busy={submittingTransfer} onClose={() => setTransferStudent(null)}>
-          <div className="panel w-full max-w-md overflow-hidden">
-            <div className="flex items-center justify-between border-b border-line bg-canvas px-6 py-4">
-              <h3 id="transfer-dialog-title" className="font-sans text-base font-semibold text-ink">
-                Transfer Class
-              </h3>
-              <button
-                type="button"
-                disabled={submittingTransfer} onClick={() => setTransferStudent(null)}
-                className="rounded-full p-1 text-slate-400 hover:bg-white"
-                aria-label="Close transfer modal"
-              >
-                <X className="h-5 w-5" />
+        <Modal id="transfer-dialog-title" busy={submittingTransfer} onClose={() => setTransferStudent(null)}
+          title={`Transfer ${transferStudent.firstName}`} subtitle={`Now in ${transferStudent.currentClassName ?? transferStudent.currentClassId}`}>
+          <form onSubmit={handleTransferStudent}>
+            <Field label="Move to" htmlFor="transfer-target-class">
+              <select id="transfer-target-class" className="field" required value={targetClassId} onChange={(e) => setTargetClassId(e.target.value)}>{classOptions}</select>
+            </Field>
+            <div className="modal-actions">
+              <button type="button" className="button button-quiet" disabled={submittingTransfer} onClick={() => setTransferStudent(null)}>Cancel</button>
+              <button type="submit" className="button button-primary" disabled={submittingTransfer || !targetClassId || targetClassId === transferStudent.currentClassId}>
+                {submittingTransfer ? <Loader2 size={18} className="animate-spin" aria-hidden="true" /> : <ArrowRightLeft size={18} aria-hidden="true" />}{submittingTransfer ? 'Transferring…' : 'Transfer student'}
               </button>
             </div>
-            <form onSubmit={handleTransferStudent} className="space-y-4 p-6">
-              <div className="rounded-lg bg-canvas p-3.5 text-sm">
-                <p className="font-sans font-semibold text-ink">
-                  {transferStudent.firstName} {transferStudent.lastName}
-                </p>
-                <p className="text-xs text-muted">
-                  Admission #: {transferStudent.admissionNumber} &bull; Current:{' '}
-                  <strong>
-                    {transferStudent.currentClassName ?? transferStudent.currentClassId}
-                  </strong>
-                </p>
-              </div>
-
-              <div>
-                <label htmlFor="transfer-target-class" className="field-label">
-                  Destination Class
-                </label>
-                <select
-                  id="transfer-target-class"
-                  required
-                  value={targetClassId}
-                  onChange={(e) => setTargetClassId(e.target.value)}
-                  className="field"
-                >
-                  {classes.map((cls) => (
-                    <option key={cls.id} value={cls.id}>
-                      {cls.name} (Grade {cls.grade}-{cls.section})
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  disabled={submittingTransfer} onClick={() => setTransferStudent(null)}
-                  className="button button-secondary py-2 px-4 text-xs"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={submittingTransfer || !targetClassId}
-                  className="button button-primary py-2 px-5 text-xs"
-                >
-                  {submittingTransfer ? (
-                    <>
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      <span>Transferring...</span>
-                    </>
-                  ) : (
-                    <>
-                      <ArrowRightLeft className="h-3.5 w-3.5" />
-                      <span>Confirm Transfer</span>
-                    </>
-                  )}
-                </button>
-              </div>
-            </form>
-          </div>
-        </Dialog>
+          </form>
+        </Modal>
       )}
     </PortalShell>
   );

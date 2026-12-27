@@ -1,66 +1,45 @@
+import { lazy, Suspense, type ReactNode } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
-import { useMotionPreference } from './components/MotionToggle';
-import { ProtectedRoute } from './components/ProtectedRoute';
+import { MotionContext, useMotionPreference } from './components/MotionToggle';
+import { ProtectedRoute, SessionLoading } from './components/ProtectedRoute';
 import { AuthProvider } from './context/AuthContext';
 import { ToastProvider } from './context/ToastContext';
-import { ExternalAppPage } from './pages/ExternalAppPage';
 import { LandingPage } from './pages/LandingPage';
-import { LoginPage } from './pages/LoginPage';
-import { ParentPortal } from './pages/ParentPortal';
-import { SchoolMgmtPortal } from './pages/SchoolMgmtPortal';
-import { TeacherPortal } from './pages/TeacherPortal';
-import { UltraAdminPanel } from './pages/UltraAdminPanel';
+import type { UserRole } from './types/contract';
+
+const LoginPage = lazy(() => import('./pages/LoginPage').then((m) => ({ default: m.LoginPage })));
+const ExternalAppPage = lazy(() => import('./pages/ExternalAppPage').then((m) => ({ default: m.ExternalAppPage })));
+const UltraAdminPanel = lazy(() => import('./pages/UltraAdminPanel').then((m) => ({ default: m.UltraAdminPanel })));
+const SchoolMgmtPortal = lazy(() => import('./pages/SchoolMgmtPortal').then((m) => ({ default: m.SchoolMgmtPortal })));
+const TeacherPortal = lazy(() => import('./pages/TeacherPortal').then((m) => ({ default: m.TeacherPortal })));
+const ParentPortal = lazy(() => import('./pages/ParentPortal').then((m) => ({ default: m.ParentPortal })));
+
+const only = (role: UserRole, page: ReactNode) => <ProtectedRoute allowedRoles={[role]}>{page}</ProtectedRoute>;
 
 export function App() {
   const motion = useMotionPreference();
 
   return (
-    <ToastProvider>
-      <AuthProvider>
-        <BrowserRouter>
-          <Routes>
-            <Route path="/" element={<LandingPage motion={motion} />} />
-            <Route path="/login" element={<LoginPage />} />
-            <Route path="/external-attendance" element={<ExternalAppPage />} />
-
-            <Route
-              path="/ultra-admin"
-              element={
-                <ProtectedRoute allowedRoles={['ULTRA_ADMIN']}>
-                  <UltraAdminPanel />
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/school-admin"
-              element={
-                <ProtectedRoute allowedRoles={['SCHOOL_ADMIN']}>
-                  <SchoolMgmtPortal />
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/teacher"
-              element={
-                <ProtectedRoute allowedRoles={['TEACHER']}>
-                  <TeacherPortal />
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/portal"
-              element={
-                <ProtectedRoute allowedRoles={['PARENT']}>
-                  <ParentPortal />
-                </ProtectedRoute>
-              }
-            />
-
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
-        </BrowserRouter>
-      </AuthProvider>
-    </ToastProvider>
+    <MotionContext.Provider value={motion}>
+      <ToastProvider>
+        <AuthProvider>
+          <BrowserRouter>
+            <Suspense fallback={<SessionLoading message="Loading…" />}>
+              <Routes>
+                <Route path="/" element={<LandingPage />} />
+                <Route path="/login" element={<LoginPage />} />
+                <Route path="/external-attendance" element={<ExternalAppPage />} />
+                <Route path="/ultra-admin" element={only('ULTRA_ADMIN', <UltraAdminPanel />)} />
+                <Route path="/school-admin" element={only('SCHOOL_ADMIN', <SchoolMgmtPortal />)} />
+                <Route path="/teacher" element={only('TEACHER', <TeacherPortal />)} />
+                <Route path="/portal" element={only('PARENT', <ParentPortal />)} />
+                <Route path="*" element={<Navigate to="/" replace />} />
+              </Routes>
+            </Suspense>
+          </BrowserRouter>
+        </AuthProvider>
+      </ToastProvider>
+    </MotionContext.Provider>
   );
 }
 

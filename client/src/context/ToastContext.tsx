@@ -33,51 +33,15 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   return (
     <ToastContext.Provider value={{ showToast }}>
       {children}
-      <div
-        aria-live="polite"
-        className="pointer-events-none fixed inset-x-4 bottom-4 z-[60] ml-auto flex max-w-sm flex-col gap-2.5"
-      >
-        {toasts.map((toast) => {
-          const styles =
-            toast.variant === 'success'
-              ? 'border-emerald-200 bg-white text-ink'
-              : toast.variant === 'error'
-                ? 'border-red-200 bg-white text-ink'
-                : 'border-line bg-white text-ink';
-
-          const accentBar =
-            toast.variant === 'success'
-              ? 'bg-success'
-              : toast.variant === 'error'
-                ? 'bg-danger'
-                : 'bg-accent';
-
+      <div aria-live="polite" className="toasts">
+        {toasts.map(({ id, message, variant }) => {
+          const Icon = variant === 'success' ? CheckCircle2 : variant === 'error' ? AlertCircle : Info;
           return (
-            <div
-              key={toast.id}
-              role="status"
-              className={`pointer-events-auto relative flex items-start gap-3 overflow-hidden rounded-xl border p-4 shadow-sm transition-all ${styles}`}
-            >
-              <span className={`absolute inset-y-0 left-0 w-1 ${accentBar}`} />
-              <div className="mt-0.5 shrink-0">
-                {toast.variant === 'success' && (
-                  <CheckCircle2 className="h-5 w-5 text-success" />
-                )}
-                {toast.variant === 'error' && (
-                  <AlertCircle className="h-5 w-5 text-danger" />
-                )}
-                {toast.variant === 'info' && <Info className="h-5 w-5 text-accent" />}
-              </div>
-              <p className="min-w-0 flex-1 break-words text-sm font-medium leading-snug text-ink">
-                {toast.message}
-              </p>
-              <button
-                type="button"
-                onClick={() => dismissToast(toast.id)}
-                className="-m-2 grid h-11 w-11 shrink-0 place-items-center rounded-lg text-muted transition-colors hover:bg-canvas hover:text-ink focus-visible:outline-offset-[-3px]"
-                aria-label="Dismiss notification"
-              >
-                <X className="h-4 w-4" />
+            <div key={id} role="status" className={`toast toast-${variant}`}>
+              <Icon size={21} aria-hidden="true" />
+              <p>{message}</p>
+              <button type="button" className="icon-button" onClick={() => dismissToast(id)} aria-label="Dismiss notification">
+                <X size={17} aria-hidden="true" />
               </button>
             </div>
           );

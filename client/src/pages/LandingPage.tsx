@@ -1,360 +1,185 @@
-import { useEffect, useState, type PointerEvent as ReactPointerEvent } from 'react';
-import {
-  ArrowDown,
-  ArrowRight,
-  ArrowUp,
-  ArrowUpRight,
-  BookOpen,
-  CalendarCheck2,
-  Check,
-  Clock3,
-  GraduationCap,
-  MessageCircle,
-  Sparkles,
-  UsersRound,
-} from 'lucide-react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { BookOpen, Building2, Check, Clock, GraduationCap, HeartHandshake, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { AmbientWaveCanvas } from '../components/AmbientWaveCanvas';
 import { Brand } from '../components/Brand';
-import { MotionToggle, type MotionPreference } from '../components/MotionToggle';
+import { MotionToggle, useMotion } from '../components/MotionToggle';
+import { useCampus } from '../scene/useCampus';
 
-const workflows = [
-  {
-    number: '01',
-    name: 'Admissions',
-    description: 'Applications, reviews and next steps, all in one clear flow.',
-    Icon: GraduationCap,
-  },
-  {
-    number: '02',
-    name: 'Attendance',
-    description: 'A straightforward picture of every class and every day.',
-    Icon: Check,
-  },
-  {
-    number: '03',
-    name: 'Student records',
-    description: 'Important details organized around the people they support.',
-    Icon: BookOpen,
-  },
-  {
-    number: '04',
-    name: 'Family updates',
-    description: 'Keep school teams and families moving in the same direction.',
-    Icon: UsersRound,
-  },
+const BellRun = lazy(() => import('../game/BellRun'));
+
+type Mark = 'PRESENT' | 'ABSENT' | 'LATE';
+const nextMark: Record<Mark, Mark> = { PRESENT: 'ABSENT', ABSENT: 'LATE', LATE: 'PRESENT' };
+const markLabel: Record<Mark, string> = { PRESENT: 'present', ABSENT: 'absent', LATE: 'late' };
+const markIcon = { PRESENT: Check, ABSENT: X, LATE: Clock };
+const pupils = ['Ana', 'Ben', 'Chloe', 'Dev', 'Ella', 'Finn', 'Grace', 'Hana', 'Ivo', 'Jada', 'Kai', 'Lena', 'Milo', 'Nia', 'Omar'];
+const startMarks = pupils.map((_, i): Mark => (i === 6 ? 'LATE' : i === 11 ? 'ABSENT' : 'PRESENT'));
+
+const chapters = [
+  { id: 'arrival', side: 'left', name: 'Arrival' },
+  { id: 'admissions', side: 'right', name: 'Admissions' },
+  { id: 'classes', side: 'left', name: 'Classes' },
+  { id: 'register', side: 'right', name: 'Register' },
+  { id: 'connected', side: 'left', name: 'Connected' },
+  { id: 'home', side: 'center', name: 'Way in' },
 ];
 
-const dashboardViews = {
-  today: {
-    label: 'THURSDAY · 07:25',
-    score: '93',
-    metric: 'ATTENDANCE',
-    headline: 'Off to a good start.',
-    details: [
-      { text: '28 of 30 students in', Icon: Check },
-      { text: '6 classes on today', Icon: CalendarCheck2 },
-      { text: '2 family updates', Icon: MessageCircle },
-    ],
-    footer: 'One calmer school day, taking shape',
-  },
-  week: {
-    label: 'THIS WEEK · WEEK 12',
-    score: '05',
-    metric: 'DAYS IN SYNC',
-    headline: 'The week is in rhythm.',
-    details: [
-      { text: '5 weekdays in view', Icon: CalendarCheck2 },
-      { text: '18 class moments', Icon: BookOpen },
-      { text: '4 team check-ins', Icon: UsersRound },
-    ],
-    footer: 'A clearer view from Monday to Friday',
-  },
-  community: {
-    label: 'SCHOOL COMMUNITY',
-    score: '12',
-    metric: 'NEW UPDATES',
-    headline: 'Good things getting shared.',
-    details: [
-      { text: '8 family messages', Icon: MessageCircle },
-      { text: '3 classroom moments', Icon: BookOpen },
-      { text: '1 school notice', Icon: Sparkles },
-    ],
-    footer: 'Everyone in the loop, at the right time',
-  },
-};
-const dashboardViewOrder: Array<keyof typeof dashboardViews> = ['today', 'week', 'community'];
+const roles = [
+  { name: 'Families', text: 'Apply, fix what was flagged, and see your child’s record.', Icon: HeartHandshake },
+  { name: 'Teachers', text: 'Open today’s register for the classes you teach.', Icon: BookOpen },
+  { name: 'School admins', text: 'Review applications, place students, manage classes and staff.', Icon: GraduationCap },
+  { name: 'Platform admins', text: 'Register schools and look after their administrators.', Icon: Building2 },
+];
 
-export function LandingPage({ motion }: { motion: MotionPreference }) {
-  const { reduced } = motion;
-  const [scrollProgress, setScrollProgress] = useState(0);
-  const [showBackToTop, setShowBackToTop] = useState(false);
-  const [activeDashboardView, setActiveDashboardView] = useState<keyof typeof dashboardViews>('today');
+/** Headline lines are separate so each can stretch without rewrapping. */
+function Headline({ as: Tag = 'h2', lines }: { as?: 'h1' | 'h2'; lines: string[] }) {
+  return <Tag>{lines.map((line, i) => <span key={line}>{line}{i < lines.length - 1 ? ' ' : ''}</span>)}</Tag>;
+}
+
+export function LandingPage() {
+  const { reduced } = useMotion();
+  const [marks, setMarks] = useState(startMarks);
+  const [active, setActive] = useState(0);
+  const [playing, setPlaying] = useState(false);
+  const cycle = useCallback((i: number) => setMarks((all) => all.map((m, n) => (n === i ? nextMark[m] : m))), []);
+  const { canvas, canvasKey, campus, state } = useCampus('day', cycle);
+  const page = useRef<HTMLDivElement>(null);
+
+  useEffect(() => { campus.current?.setMarks(marks); }, [marks, campus, state, canvasKey]);
+
+  useEffect(() => { campus.current?.setPaused(playing); }, [playing, campus, state, canvasKey]);
 
   useEffect(() => {
-    const revealElements = document.querySelectorAll<HTMLElement>('.landing-v3-reveal');
-    let observer: IntersectionObserver | undefined;
-
-    if ('IntersectionObserver' in window && !reduced) {
-      observer = new IntersectionObserver((entries) => {
-        entries.forEach((entry) => {
-          if (entry.isIntersecting) {
-            entry.target.classList.add('is-visible');
-            observer?.unobserve(entry.target);
-          }
-        });
-      }, { threshold: 0.12, rootMargin: '0px 0px -24px 0px' });
-      revealElements.forEach((element) => observer?.observe(element));
-    } else {
-      revealElements.forEach((element) => element.classList.add('is-visible'));
-    }
-
-    let animationFrame = 0;
-    const updateScrollState = () => {
-      animationFrame = 0;
-      if (!reduced) {
-        const scrollableHeight = document.documentElement.scrollHeight - window.innerHeight;
-        setScrollProgress(scrollableHeight > 0 ? Math.min(window.scrollY / scrollableHeight, 1) : 0);
-      }
-      setShowBackToTop(window.scrollY > 560);
+    const root = page.current!;
+    const sections = Array.from(root.querySelectorAll<HTMLElement>('.chapter'));
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      const y = window.scrollY;
+      const view = window.innerHeight;
+      let index = 0;
+      sections.forEach((section, i) => {
+        if (section.offsetTop <= y + view * 0.45) index = i;
+        // 0 as the chapter arrives, 1 once it is settled.
+        const arrived = Math.min(1, Math.max(0, 1 - (section.offsetTop - y) / (view * 0.9)));
+        section.style.setProperty('--arrive', arrived.toFixed(3));
+      });
+      let t = 0;
+      sections.forEach((section, i) => {
+        if (y >= section.offsetTop) t = i + Math.min(0.999, (y - section.offsetTop) / section.offsetHeight);
+      });
+      root.style.setProperty('--day', Math.min(1, t / 5).toFixed(4));
+      setActive(index);
+      campus.current?.setTime(t);
     };
-    const scheduleScrollUpdate = () => {
-      if (!animationFrame) animationFrame = window.requestAnimationFrame(updateScrollState);
-    };
-
-    updateScrollState();
-    window.addEventListener('scroll', scheduleScrollUpdate, { passive: true });
-    window.addEventListener('resize', scheduleScrollUpdate);
-
+    const schedule = () => { if (!frame) frame = requestAnimationFrame(update); };
+    update();
+    addEventListener('scroll', schedule, { passive: true });
+    addEventListener('resize', schedule);
     return () => {
-      observer?.disconnect();
-      window.removeEventListener('scroll', scheduleScrollUpdate);
-      window.removeEventListener('resize', scheduleScrollUpdate);
-      if (animationFrame) window.cancelAnimationFrame(animationFrame);
+      cancelAnimationFrame(frame);
+      removeEventListener('scroll', schedule);
+      removeEventListener('resize', schedule);
     };
-  }, [reduced]);
+  }, [campus, state, canvasKey]);
 
-  const handleGlowMove = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (event.pointerType !== 'mouse') return;
-    const bounds = event.currentTarget.getBoundingClientRect();
-    const x = ((event.clientX - bounds.left) / bounds.width) * 100;
-    const y = ((event.clientY - bounds.top) / bounds.height) * 100;
-    event.currentTarget.style.setProperty('--glow-x', `${x}%`);
-    event.currentTarget.style.setProperty('--glow-y', `${y}%`);
-  };
+  function goTo(id: string) {
+    document.getElementById(id)?.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth' });
+  }
 
-  const resetGlow = (event: ReactPointerEvent<HTMLDivElement>) => {
-    event.currentTarget.style.setProperty('--glow-x', '50%');
-    event.currentTarget.style.setProperty('--glow-y', '39%');
-  };
+  const count = (mark: Mark) => marks.filter((m) => m === mark).length;
 
   return (
-    <div className="landing-page landing-v3">
-      {!reduced && (
-        <div className="landing-v3-progress" aria-hidden="true">
-          <span style={{ transform: `scaleX(${scrollProgress})` }} />
+    <div className="day" ref={page} data-scene={state} data-side={chapters[active].side}>
+      <canvas key={canvasKey} ref={canvas} className="day-canvas" aria-hidden="true" />
+
+      <header className="day-top">
+        <Link to="/" aria-label="EduCore home" onClick={() => window.scrollTo(0, 0)}><Brand /></Link>
+        <div>
+          <MotionToggle />
+          {/* The hidden game. It should pass for a stray blossom petal. */}
+          <button type="button" className="stray-petal" aria-label="A stray petal" onClick={() => setPlaying(true)}><i aria-hidden="true" /></button>
+          <Link to="/login" className="button button-quiet">Sign in</Link>
         </div>
-      )}
+      </header>
+      {playing && <Suspense fallback={null}><BellRun onClose={() => setPlaying(false)} /></Suspense>}
 
-      <main className="landing-v3-main">
-        <div
-          className="landing-v3-stage"
-          onPointerMove={reduced ? undefined : handleGlowMove}
-          onPointerLeave={reduced ? undefined : resetGlow}
-        >
-          {!reduced && <AmbientWaveCanvas />}
-          <header className="landing-v3-header">
-            <Link to="/" className="landing-v3-brand" aria-label="EduCore home">
-              <Brand subtitle="THE SCHOOL WORKSPACE" />
-            </Link>
-            <nav className="landing-v3-nav" aria-label="Main navigation">
-              <a href="#platform">The workspace</a>
-              <a href="#workflows">What it brings together</a>
-            </nav>
-            <div className="landing-v3-controls">
-              <MotionToggle {...motion} />
-              <Link to="/login" className="landing-v3-signin">
-                Sign in <span><ArrowUpRight size={15} aria-hidden="true" /></span>
-              </Link>
-            </div>
-          </header>
+      <main>
+        <Chapter id="arrival" side="left">
+          <Headline as="h1" lines={['The whole', 'school day,', 'in one place']} />
+          <p>Admissions, classes, attendance and family records, together. Scroll to look inside.</p>
+          <div className="chapter-actions">
+            <Link to="/login" className="button button-primary button-big">Sign in</Link>
+            <button type="button" className="text-link" onClick={() => goTo('admissions')}>Look inside</button>
+          </div>
+        </Chapter>
 
-          <section className="landing-v3-hero" id="platform" aria-labelledby="landing-title">
-            <div className="landing-v3-copy landing-v3-reveal">
-              <p className="landing-v3-eyebrow"><span /> ONE CALM HOME FOR YOUR SCHOOL</p>
-              <h1 id="landing-title">
-                <span>Your school,</span>
-                <em>in sync.</em>
-              </h1>
-              <p className="landing-v3-intro">
-                Bring attendance, student records, admissions and family updates into one clear
-                workspace—so the school day runs smoothly for everyone.
-              </p>
-              <div className="landing-v3-actions">
-                <Link to="/login" className="landing-v3-primary">
-                  Sign in to your school <ArrowRight size={17} aria-hidden="true" />
-                </Link>
-                <a className="landing-v3-secondary" href="#workflows">
-                  Explore the platform <ArrowDown size={15} aria-hidden="true" />
-                </a>
-              </div>
-              <div className="landing-v3-made-for">
-                <span className="landing-v3-avatar-stack" aria-hidden="true">
-                  <i><GraduationCap size={13} /></i>
-                  <i><BookOpen size={13} /></i>
-                  <i><UsersRound size={13} /></i>
-                </span>
-                <span>Made for school teams, teachers & families</span>
-              </div>
-            </div>
+        <Chapter id="admissions" side="right">
+          <Headline lines={['Admissions,', 'start to finish']} />
+          <p>Families apply online and attach their documents. If something needs fixing, staff flag that field and the family corrects just that.</p>
+          <ol className="stages">
+            <li>Application submitted</li>
+            <li>Correction requested</li>
+            <li>Corrected and resubmitted</li>
+            <li>Approved and enrolled</li>
+          </ol>
+        </Chapter>
 
-            <div
-              className="landing-v3-preview landing-v3-reveal"
-              role="region"
-              aria-label="Interactive sample school dashboard"
-            >
-              <div className="landing-v3-glow-orb" />
-              <div className="landing-v3-orbit landing-v3-orbit-one" />
-              <div className="landing-v3-orbit landing-v3-orbit-two" />
+        <Chapter id="classes" side="left">
+          <Headline lines={['Everyone', 'has a place']} />
+          <p>Approving an application creates the student’s record and places them in a class. If they change class later, the record moves with them.</p>
+        </Chapter>
 
-              <article className="landing-v3-float-card landing-v3-attendance-card">
-                <p className="landing-v3-panel-label"><span /> TODAY, SO FAR</p>
-                <h2>Attendance</h2>
-                <div className="landing-v3-class-row">
-                  <span className="landing-v3-class-avatar">6A</span>
-                  <span><strong>Class 6A</strong><small>All checked in</small></span>
-                  <b>14/14</b>
-                </div>
-                <div className="landing-v3-class-row">
-                  <span className="landing-v3-class-avatar lavender">6B</span>
-                  <span><strong>Class 6B</strong><small>One more on the way</small></span>
-                  <b>14/16</b>
-                </div>
-                <div className="landing-v3-mini-progress"><i /></div>
-                <p className="landing-v3-tiny-note">28 of 30 students checked in</p>
-              </article>
+        <Chapter id="register" side="right">
+          <Headline lines={['Take the', 'register']} />
+          <p>Try it. Select a desk in the classroom, or a name here, to change it.</p>
+          <div className="mini-register">
+            {pupils.map((name, i) => {
+              const Icon = markIcon[marks[i]];
+              return (
+                <button key={name} type="button" className={`mini-desk is-${marks[i].toLowerCase()}`} aria-label={`${name}, ${markLabel[marks[i]]}`} onClick={() => cycle(i)}>
+                  <Icon size={14} aria-hidden="true" /><span>{name}</span>
+                </button>
+              );
+            })}
+          </div>
+          <p className="mini-total" aria-live="polite">{count('PRESENT')} present, {count('LATE')} late, {count('ABSENT')} absent <span>(example class)</span></p>
+        </Chapter>
 
-              <article className="landing-v3-dashboard">
-                <div className="landing-v3-dashboard-head">
-                  <span className="landing-v3-dashboard-brand">
-                    <span className="landing-v3-mini-mark"><i /><i /><i /><i /></span>
-                    <span><small>EDUCORE / DAILY VIEW</small><strong>Your school, in sync</strong></span>
-                  </span>
-                  <span className="landing-v3-live"><i /> SAMPLE</span>
-                </div>
-                <div className="landing-v3-dashboard-tabs" role="group" aria-label="Preview dashboard by time period">
-                  {dashboardViewOrder.map((view) => (
-                    <button
-                      type="button"
-                      key={view}
-                      aria-pressed={activeDashboardView === view}
-                      onClick={() => setActiveDashboardView(view)}
-                    >
-                      {view === 'today' ? 'Today' : view === 'week' ? 'This week' : 'Community'}
-                    </button>
-                  ))}
-                </div>
-                <div className="landing-v3-dashboard-main">
-                  <div className={`landing-v3-gauge is-${activeDashboardView}`}>
-                    <div className="landing-v3-gauge-center">
-                      <strong>{dashboardViews[activeDashboardView].score}<small>{activeDashboardView === 'today' ? '%' : ''}</small></strong>
-                      <span>{dashboardViews[activeDashboardView].metric}</span>
-                    </div>
-                  </div>
-                  <div className="landing-v3-dashboard-stats">
-                    <p className="landing-v3-panel-label">{dashboardViews[activeDashboardView].label}</p>
-                    <strong>{dashboardViews[activeDashboardView].headline}</strong>
-                    {dashboardViews[activeDashboardView].details.map(({ text, Icon }) => (
-                      <span key={text}><Icon size={13} aria-hidden="true" /> {text}</span>
-                    ))}
-                  </div>
-                </div>
-                <div className="landing-v3-dashboard-foot">
-                  <span><Sparkles size={14} aria-hidden="true" /> {dashboardViews[activeDashboardView].footer}</span>
-                  <span className="landing-v3-audio-wave"><i /><i /><i /><i /><i /><i /><i /></span>
-                </div>
-              </article>
+        <Chapter id="connected" side="left">
+          <Headline lines={['One roster,', 'shared safely']} />
+          <p>Give an attendance app its own read-only key and it receives the current class roster. Rollcall shows how that works.</p>
+          <div className="chapter-actions"><Link to="/external-attendance" className="button button-quiet">Open Rollcall</Link></div>
+        </Chapter>
 
-              <article className="landing-v3-float-card landing-v3-next-card">
-                <p className="landing-v3-panel-label"><span /> UP NEXT</p>
-                <div className="landing-v3-next-line">
-                  <span className="landing-v3-next-icon"><Clock3 size={16} aria-hidden="true" /></span>
-                  <span><strong>Class 6B</strong><small>English · Room 204</small></span>
-                </div>
-                <div className="landing-v3-next-time">09:30 <ArrowUpRight size={14} aria-hidden="true" /></div>
-              </article>
-            </div>
-            <a className="landing-v3-scroll-cue" href="#workflows">
-              <span>SCROLL TO EXPLORE</span><ArrowDown size={14} aria-hidden="true" />
-            </a>
-            <span className="landing-v3-index" aria-hidden="true">EDUCORE / 01—04</span>
-          </section>
-
-          <section className="landing-v3-feature-rail" aria-label="School workspace highlights">
-            <div className="landing-v3-feature-inner">
-              <p className="landing-v3-rail-label">ONE SHARED SPACE</p>
-              {workflows.map(({ number, name, Icon }) => (
-                <div className="landing-v3-feature" key={number}>
-                  <span><Icon size={16} aria-hidden="true" /></span>
-                  <span><small>{number} / 04</small><strong>{name}</strong></span>
-                </div>
-              ))}
-            </div>
-          </section>
-        </div>
-
-          <section className="landing-v3-workflows" id="workflows" aria-labelledby="workflows-title">
-            <div className="landing-v3-section-heading landing-v3-reveal">
-              <p className="landing-v3-section-label"><span>01</span> EVERYTHING HAS ITS PLACE</p>
-              <h2 id="workflows-title">More room for<br /><em>the good stuff.</em></h2>
-              <p>Simple, connected tools for the moments that make a school day work—from the first application to the last bell.</p>
-            </div>
-            <div className="landing-v3-tool-grid">
-              {workflows.map(({ number, name, description, Icon }) => (
-                <article className="landing-v3-tool-card landing-v3-reveal" key={number}>
-                  <div className="landing-v3-tool-top">
-                    <span className="landing-v3-tool-icon"><Icon size={19} aria-hidden="true" /></span>
-                    <span>{number}</span>
-                  </div>
-                  <h3>{name}</h3>
-                  <p>{description}</p>
-                  <span className="landing-v3-tool-arrow" aria-hidden="true"><ArrowUpRight size={17} /></span>
-                </article>
-              ))}
-            </div>
-          </section>
-
-          <section className="landing-v3-cta landing-v3-reveal" aria-labelledby="landing-v3-cta-title">
-            <div className="landing-v3-cta-orbit" aria-hidden="true"><span /><span /><span /></div>
-            <div className="landing-v3-cta-copy">
-              <p className="landing-v3-section-label"><span>02</span> A FRESH START FOR YOUR SCHOOL DAY</p>
-              <h2 id="landing-v3-cta-title">Good things grow<br />when we grow together.</h2>
-            </div>
-            <Link to="/login" className="landing-v3-primary">
-              Sign in to your school <ArrowRight size={17} aria-hidden="true" />
-            </Link>
-          </section>
+        <Chapter id="home" side="center">
+          <div className="ways-head">
+            <Headline lines={['Your way in']} />
+            <Link to="/login" className="button button-primary button-big">Sign in</Link>
+          </div>
+          <ul className="ways">
+            {roles.map(({ name, text, Icon }) => (
+              <li key={name}><Icon size={22} aria-hidden="true" /><strong>{name}</strong><span>{text}</span></li>
+            ))}
+          </ul>
+        </Chapter>
       </main>
 
-      <footer className="landing-v3-footer">
-        <Link to="/" className="landing-v3-brand" aria-label="EduCore home"><Brand /></Link>
-        <p>Made for the people behind every school day.</p>
-        <Link to="/login">Sign in <ArrowRight size={14} aria-hidden="true" /></Link>
-      </footer>
-
-      {showBackToTop && (
-        <button
-          className="landing-v3-back-top"
-          type="button"
-          aria-label="Back to top"
-          onClick={() => window.scrollTo({
-            top: 0,
-            behavior: reduced ? 'auto' : 'smooth',
-          })}
-        >
-          <ArrowUp size={18} aria-hidden="true" />
-        </button>
-      )}
+      <nav className="daybar" aria-label="Tour of the school">
+        <span className="daybar-line" aria-hidden="true"><i /></span>
+        {chapters.map(({ id, name }, i) => (
+          <button key={id} type="button" aria-current={active === i ? 'step' : undefined} onClick={() => goTo(id)}>
+            <span>{name}</span>
+          </button>
+        ))}
+      </nav>
     </div>
+  );
+}
+
+function Chapter({ id, side, children }: { id: string; side: 'left' | 'right' | 'center'; children: ReactNode }) {
+  return (
+    <section className={`chapter chapter-${side}`} id={id}>
+      <div className="chapter-stick"><div className="chapter-card">{children}</div></div>
+    </section>
   );
 }

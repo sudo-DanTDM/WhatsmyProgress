@@ -1,18 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import {
-  BookOpen,
-  Calendar,
-  CheckCircle2,
-  Clock,
-  Loader2,
-  RefreshCw,
-  Save,
-  Users,
-  XCircle,
-} from 'lucide-react';
+import { Armchair, BookOpen, Check, CircleAlert, ClipboardCheck, Clock, List, Loader2, Save, Users, X } from 'lucide-react';
 import { PortalShell } from '../components/PortalShell';
 import { useToast } from '../context/ToastContext';
 import { getErrorMessage, teacherApi } from '../services/api';
+import { Classroom } from '../spaces/Classroom';
+import { Empty, Field, Loading, longDate, PageHead, RefreshButton, ViewSwitch } from '../ui';
 import type {
   AttendanceSheet,
   AttendanceStatus,
@@ -28,31 +20,14 @@ function getTodayLocalDate(): string {
   return `${year}-${month}-${day}`;
 }
 
-const ATTENDANCE_OPTIONS: Array<{
-  status: AttendanceStatus;
-  label: string;
-  activeClass: string;
-  Icon: typeof CheckCircle2;
-}> = [
-  {
-    status: 'PRESENT',
-    label: 'Present',
-    activeClass: 'border-emerald-300 bg-emerald-50 text-emerald-800',
-    Icon: CheckCircle2,
-  },
-  {
-    status: 'ABSENT',
-    label: 'Absent',
-    activeClass: 'border-red-300 bg-red-50 text-red-800',
-    Icon: XCircle,
-  },
-  {
-    status: 'LATE',
-    label: 'Late',
-    activeClass: 'border-amber-300 bg-amber-50 text-amber-900',
-    Icon: Clock,
-  },
+const MARKS: Array<{ status: AttendanceStatus; label: string; Icon: typeof Check }> = [
+  { status: 'PRESENT', label: 'Present', Icon: Check },
+  { status: 'LATE', label: 'Late', Icon: Clock },
+  { status: 'ABSENT', label: 'Absent', Icon: X },
 ];
+const SECTIONS = [{ id: 'register' as const, label: 'Daily register', short: 'Register', Icon: ClipboardCheck }];
+/** Above this size the list is quicker to work through than the room. */
+const ROOM_LIMIT = 42;
 
 export function TeacherPortal() {
   const { showToast } = useToast();
@@ -70,6 +45,7 @@ export function TeacherPortal() {
   const [saving, setSaving] = useState(false);
   const [loadedRegister, setLoadedRegister] = useState<{ classId: string; date: string } | null>(null);
   const [registerError, setRegisterError] = useState<string | null>(null);
+  const [view, setView] = useState<'room' | 'list'>(() => (window.innerWidth < 720 ? 'list' : 'room'));
   const latestRequest = useRef(0);
   const registerReady = loadedRegister?.classId === selectedClassId && loadedRegister.date === selectedDate;
 
@@ -164,234 +140,103 @@ export function TeacherPortal() {
     }
   };
 
-  const presentCount = students.filter((s) => records[s.id] === 'PRESENT').length;
-  const absentCount = students.filter((s) => records[s.id] === 'ABSENT').length;
-  const lateCount = students.filter((s) => records[s.id] === 'LATE').length;
+  const count = (status: AttendanceStatus) => students.filter((s) => records[s.id] === status).length;
+  const saved = !!existingSheet && students.every((s) => existingSheet.records[s.id] === records[s.id]);
+  const touched = registerReady && !saved
+    && students.some((s) => records[s.id] !== (existingSheet?.records[s.id] ?? 'PRESENT'));
+  const leaving = () => !touched || window.confirm('This register has changes that are not saved. Leave without saving?');
+  const roomFits = students.length <= (window.innerWidth < 720 ? 12 : ROOM_LIMIT);
 
   return (
-    <PortalShell>
-      <main className="workspace-main">
-        <header className="workspace-heading">
-          <h1>Daily attendance</h1>
-          <p>Choose a class and date to mark the register.</p>
-        </header>
+    <PortalShell sections={SECTIONS} active="register" onSelect={() => undefined}>
+      <PageHead title="Daily register">
+        {registerReady ? `${classInfo?.name}, ${longDate(selectedDate)}` : 'Choose a class and date to take the register.'}
+      </PageHead>
 
-        <div className="panel mb-5 flex flex-wrap items-end gap-3 p-4">
-          <div>
-            <label htmlFor="teacher-class-select" className="field-label">
-              Assigned Class
-            </label>
-            <select
-              id="teacher-class-select"
-              value={selectedClassId}
-              onChange={(e) => setSelectedClassId(e.target.value)}
-              disabled={loadingClasses || saving || classes.length === 0}
-              className="field min-w-[200px] bg-white"
-            >
-              {loadingClasses && <option value="">Loading classes...</option>}
-              {!loadingClasses && classes.length === 0 && (
-                <option value="">No assigned classes</option>
-              )}
-              {classes.map((cls) => (
-                <option key={cls.id} value={cls.id}>
-                  {cls.name} (Grade {cls.grade}-{cls.section})
-                </option>
-              ))}
+      <div className="bar">
+        <div className="grow">
+          <Field label="Class" htmlFor="teacher-class-select">
+            <select id="teacher-class-select" className="field" value={selectedClassId} disabled={loadingClasses || saving || classes.length === 0}
+              onChange={(e) => { if (leaving()) setSelectedClassId(e.target.value); }}>
+              {loadingClasses && <option value="">Loading classes…</option>}
+              {!loadingClasses && classes.length === 0 && <option value="">No assigned classes</option>}
+              {classes.map((cls) => <option key={cls.id} value={cls.id}>{cls.name} (Grade {cls.grade}-{cls.section})</option>)}
             </select>
-          </div>
-
-          <div>
-            <label htmlFor="attendance-date" className="field-label">
-              Register Date
-            </label>
-            <div className="relative">
-              <Calendar className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-accent" />
-              <input
-                id="attendance-date"
-                type="date"
-                value={selectedDate}
-                disabled={saving}
-                onChange={(e) => setSelectedDate(e.target.value)}
-                className="field bg-white pl-9"
-              />
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => void loadRegister(selectedClassId, selectedDate)}
-            disabled={loadingRegister || saving || !selectedClassId || !selectedDate}
-            className="button button-secondary py-2.5 px-4 text-xs"
-          >
-            <RefreshCw
-              className={`h-3.5 w-3.5 ${loadingRegister ? 'animate-spin' : ''}`}
-            />
-            <span>Refresh</span>
-          </button>
+          </Field>
         </div>
-
-        {/* Register Section */}
-        {loadingClasses ? (
-          <div className="panel flex items-center justify-center gap-3 py-16 text-sm text-muted">
-            <Loader2 className="h-5 w-5 animate-spin text-accent" />
-            <span>Loading assigned classes...</span>
+        <div>
+          <Field label="Date" htmlFor="attendance-date">
+            <input id="attendance-date" type="date" className="field" value={selectedDate} disabled={saving}
+              onChange={(e) => { if (leaving()) setSelectedDate(e.target.value); }} />
+          </Field>
+        </div>
+        <RefreshButton busy={loadingRegister} disabled={saving || !selectedClassId || !selectedDate}
+          onClick={() => { if (leaving()) void loadRegister(selectedClassId, selectedDate); }} />
+        {registerReady && students.length > 0 && (
+          <div className="push page-actions">
+            <button type="button" className="button button-quiet button-small" disabled={saving} onClick={markAllPresent}>Mark all present</button>
+            {roomFits && <ViewSwitch label="Register view" value={view} onChange={setView}
+              options={[{ value: 'room', label: 'Classroom', Icon: Armchair }, { value: 'list', label: 'List', Icon: List }]} />}
           </div>
-        ) : classes.length === 0 ? (
-          <div className="panel px-6 py-16 text-center">
-            <BookOpen className="mx-auto h-10 w-10 text-slate-300" />
-            <p className="mt-3 font-sans text-base font-semibold text-ink">
-              No classes assigned to your account
-            </p>
-            <p className="mt-1 text-xs text-muted">
-              Ask your School Administrator to assign you to a class in the School Portal.
-            </p>
-          </div>
-        ) : (
-          <section className="panel register-panel">
-            {/* Register Toolbar & Live Summary */}
-            <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 px-6 py-5">
-              <div>
-                <h2 className="font-sans text-lg font-semibold text-ink">
-                  {registerReady ? classInfo?.name : 'Class register'}
-                </h2>
-                {registerReady && <p className="text-sm text-muted">
-                  {existingSheet
-                    ? `Last saved ${new Date(existingSheet.updatedAt).toLocaleString()}`
-                    : 'Students default to Present until you change their status.'}
-                </p>}
-              </div>
-
-              {registerReady && <div className="flex flex-wrap items-center gap-2.5">
-                <span className="rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 font-sans text-xs font-semibold text-emerald-800">
-                  Present: {presentCount}
-                </span>
-                <span className="rounded-full border border-red-200 bg-red-50 px-3 py-1 font-sans text-xs font-semibold text-red-700">
-                  Absent: {absentCount}
-                </span>
-                <span className="rounded-full border border-amber-200 bg-amber-50 px-3 py-1 font-sans text-xs font-semibold text-amber-800">
-                  Late: {lateCount}
-                </span>
-                {students.length > 0 && (
-                  <button
-                    type="button"
-                    disabled={saving}
-                    onClick={markAllPresent}
-                    className="rounded-full border border-accent/35 bg-white px-3.5 py-1 font-sans text-xs font-semibold text-accent transition-colors hover:bg-accent-soft"
-                  >
-                    Mark All Present
-                  </button>
-                )}
-              </div>}
-            </div>
-
-            {!selectedDate ? (
-              <p className="px-6 py-16 text-center text-muted">Choose a date to load the register.</p>
-            ) : loadingRegister || (!registerReady && !registerError) ? (
-              <div className="flex items-center justify-center gap-3 py-16 text-sm text-muted" role="status">
-                <Loader2 className="h-5 w-5 animate-spin text-accent" />
-                <span>Loading student roster...</span>
-              </div>
-            ) : registerError ? (
-              <div className="p-6"><p className="inline-error" role="alert">{registerError}</p></div>
-            ) : students.length === 0 ? (
-              <div className="px-6 py-16 text-center">
-                <Users className="mx-auto h-10 w-10 text-slate-300" />
-                <p className="mt-3 font-sans text-sm font-semibold text-ink">
-                  No enrolled students in this class yet
-                </p>
-              </div>
-            ) : (
-              <>
-                <div className="overflow-x-auto">
-                  <table className="attendance-table min-w-full divide-y divide-slate-100 text-left text-sm">
-                    <thead
-                      className="font-sans text-xs font-semibold uppercase tracking-wider table-head"
-                    >
-                      <tr>
-                        <th className="px-6 py-3.5">Admission #</th>
-                        <th className="px-6 py-3.5">Student Name</th>
-                        <th className="px-6 py-3.5">Guardian Contact</th>
-                        <th className="px-6 py-3.5 text-right">Daily Status</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100 bg-white">
-                      {students.map((student) => {
-                        const currentStatus = records[student.id] ?? 'PRESENT';
-                        return (
-                          <tr
-                            key={student.id}
-                            className="transition-colors hover:bg-accent-soft/25"
-                          >
-                            <td className="px-6 py-4 font-mono text-xs font-semibold text-accent">
-                              {student.admissionNumber}
-                            </td>
-                            <td className="px-6 py-4">
-                              <p className="font-sans font-semibold text-ink">
-                                {student.firstName} {student.lastName}
-                              </p>
-                            </td>
-                            <td className="px-6 py-4 text-xs text-muted">
-                              {student.guardianName} &bull; {student.guardianPhone}
-                            </td>
-                            <td className="px-6 py-4 text-right">
-                              <div className="inline-flex rounded-lg border border-line bg-canvas p-1" role="group"
-                                aria-label={`Attendance for ${student.firstName} ${student.lastName}`}>
-                                {ATTENDANCE_OPTIONS.map(
-                                  ({ status, label, activeClass, Icon }) => {
-                                    const active = currentStatus === status;
-                                    return (
-                                      <button
-                                        key={status}
-                                        type="button"
-                                        aria-pressed={active}
-                                        disabled={saving}
-                                        onClick={() => setStudentStatus(student.id, status)}
-                                        className={`inline-flex min-h-9 items-center gap-1 rounded-md border px-2.5 py-1 text-sm font-semibold transition-colors ${
-                                          active
-                                            ? activeClass
-                                            : 'border-transparent text-muted hover:text-ink'
-                                        }`}
-                                      >
-                                        <Icon className="h-3.5 w-3.5" />
-                                        <span>{label}</span>
-                                      </button>
-                                    );
-                                  }
-                                )}
-                              </div>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-
-                <div className="register-save">
-                  <button
-                    type="button"
-                    disabled={saving}
-                    onClick={() => void handleSaveAttendance()}
-                    className="button button-primary"
-                  >
-                    {saving ? (
-                      <>
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                        <span>Saving Attendance...</span>
-                      </>
-                    ) : (
-                      <>
-                        <Save className="h-4 w-4" />
-                        <span>Save Daily Attendance</span>
-                      </>
-                    )}
-                  </button>
-                </div>
-              </>
-            )}
-          </section>
         )}
-      </main>
+      </div>
+
+      {loadingClasses ? <Loading>Loading your classes…</Loading>
+        : classes.length === 0 ? <Empty Icon={BookOpen} title="No classes assigned yet">Ask your school admin to assign you to a class.</Empty>
+        : !selectedDate ? <Empty Icon={Clock} title="Choose a date">Pick a date above to open its register.</Empty>
+        : registerError ? <p className="notice notice-error" role="alert"><CircleAlert size={18} aria-hidden="true" />{registerError}</p>
+        : loadingRegister || !registerReady ? <Loading>Opening the register…</Loading>
+        : students.length === 0 ? <Empty Icon={Users} title="No students in this class yet">Students appear here once the school places them in this class.</Empty>
+        : (
+          <>
+            {view === 'room' && roomFits ? (
+              <Classroom students={students} records={records} disabled={saving} onMark={setStudentStatus} onUnavailable={() => setView('list')} title={classInfo?.name ?? ''} />
+            ) : (
+              <div className="table-wrap">
+                <table className="table">
+                  <thead><tr><th scope="col">Student</th><th scope="col">Admission number</th><th scope="col">Guardian</th><th scope="col" className="end">Attendance</th></tr></thead>
+                  <tbody>
+                    {students.map((student) => (
+                      <tr key={student.id}>
+                        <td><strong>{student.firstName} {student.lastName}</strong></td>
+                        <td>{student.admissionNumber}</td>
+                        <td>{student.guardianName}<br /><small>{student.guardianPhone}</small></td>
+                        <td className="end">
+                          <div className="marks" role="group" aria-label={`Attendance for ${student.firstName} ${student.lastName}`}>
+                            {MARKS.map(({ status, label, Icon }) => (
+                              <button key={status} type="button" disabled={saving} aria-pressed={records[student.id] === status}
+                                className={`mark is-${status.toLowerCase()}`} onClick={() => setStudentStatus(student.id, status)}>
+                                <Icon size={16} aria-hidden="true" />{label}
+                              </button>
+                            ))}
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            <div className="savebar">
+              <p className={saved ? 'saved' : 'unsaved'} role="status">
+                {saved ? <Check size={19} aria-hidden="true" /> : <CircleAlert size={19} aria-hidden="true" />}
+                {saved ? `Saved ${new Date(existingSheet.updatedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}` : existingSheet ? 'Changes not saved yet' : 'Not saved yet'}
+              </p>
+              <div className="tally">
+                <span className="status status-good"><Check size={15} aria-hidden="true" />{count('PRESENT')} present</span>
+                <span className="status status-wait"><Clock size={15} aria-hidden="true" />{count('LATE')} late</span>
+                <span className="status status-bad"><X size={15} aria-hidden="true" />{count('ABSENT')} absent</span>
+              </div>
+              <div>
+                <button type="button" className="button button-primary" disabled={saving || saved} onClick={() => void handleSaveAttendance()}>
+                  {saving ? <Loader2 size={18} className="animate-spin" aria-hidden="true" /> : <Save size={18} aria-hidden="true" />}
+                  {saving ? 'Saving…' : 'Save register'}
+                </button>
+              </div>
+            </div>
+          </>
+        )}
     </PortalShell>
   );
 }
